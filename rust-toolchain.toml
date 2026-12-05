@@ -1,0 +1,7 @@
+# Pins the host Rust toolchain to what upstream Drift CI uses
+# (.github/workflows/main.yml: RUST_TOOLCHAIN 1.70.0). Upstream ships no toolchain file.
+# This only affects host builds and `cargo test`. SBF builds use the platform-tools
+# toolchain that cargo-build-sbf (Solana 1.16.27) selects with `cargo +solana`.
+[toolchain]
+channel = "1.70.0"
+profile = "minimal"
