@@ -400,6 +400,7 @@ pub fn get_oracle_price(
         OracleSource::PythLazerStableCoin => {
             get_pyth_stable_coin_price(price_oracle, clock_slot, oracle_source)
         }
+        OracleSource::PythPullSquared => get_pyth_pull_squared_price(price_oracle, clock_slot),
     }
 }
 
