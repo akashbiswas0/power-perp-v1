@@ -928,6 +928,20 @@ pub fn handle_initialize_perp_market(
             )?;
             (oracle_price, oracle_delay, QUOTE_PRECISION_I64)
         }
+        // power-perp fork: squared Pyth pull price and squared EMA as the initial TWAP
+        OracleSource::PythPullSquared => {
+            let OraclePriceData {
+                price: oracle_price,
+                delay: oracle_delay,
+                ..
+            } = get_pyth_pull_squared_price(&ctx.accounts.oracle, clock_slot)?;
+            let last_oracle_price_twap = square_price(
+                perp_market
+                    .amm
+                    .get_pyth_twap(&ctx.accounts.oracle, &OracleSource::PythPull)?,
+            )?;
+            (oracle_price, oracle_delay, last_oracle_price_twap)
+        }
     };
 
     validate_margin(
