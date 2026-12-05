@@ -54,3 +54,31 @@ The devnet build drops the `mainnet-beta` feature and keeps `no-entrypoint`. `no
 | `docs/oracle-guardrails.md` (new) | Guard-rail thresholds against a squared index, with proposals | Plan §4.5 |
 
 Deliberately unchanged: `OracleSource::is_pyth_pull_oracle()` and `get_pyth_multiple()`. The squared source always reads through `PythPull`, so these helpers never receive it.
+
+## Phase 2: SDK integration
+
+| File | Change | Why |
+|---|---|---|
+| `sdk/src/types.ts` | `OracleSource.PYTH_PULL_SQUARED = { pythPullSquared: {} }` and `OracleSourceNum.PYTH_PULL_SQUARED = 16` | New source. `OracleSourceNum` is the SDK's own numbering for oracle ids, not the on-chain tag. |
+| `sdk/src/oracles/oracleId.ts` | Map `pythPullSquared` ↔ 16 in both directions | Oracle cache ids are `<pubkey>-<num>`, so SOL and SOL² on the same account stay separate entries |
+| `sdk/src/oracles/pythPullSquaredClient.ts` (new) | `PythPullSquaredClient` (wraps `PythPullClient`), plus `squarePrice` and `squareOraclePriceData` | Mirrors the program: price²/1e6, confidence 2·p·c/1e6, non-positive prices passed through. Upstream's pull client reports the spot price as `twap`, so the squared client squares that too. |
+| `sdk/src/factory/oracleClient.ts` | `pythPullSquared` → `PythPullSquaredClient` | `DriftClient` picks oracle clients through this factory |
+| `sdk/src/index.ts` | Exports the new client | |
+| `sdk/src/idl/drift.json` | Regenerated from the program (`anchor build -- --features anchor-test`) | Adds `PythPullSquared` (tag 16). Upstream's committed IDL was stale: it still listed four Pyth pull instructions that upstream de32add5 removed from the program (`updatePythPullOracle`, `postPythPullOracleUpdateAtomic`, `postMultiPythPullOracleUpdatesAtomic`, `initializePythPullOracle`), and it lacked one event and one error added since. |
+| `sdk/tests/oracles/pythPullSquared.ts` (new) | 5 tests | Same devnet fixture and expected values as the Rust test, the plan's reference values, factory and id wiring, and tag 16 through the regenerated IDL |
+| `scripts/package.json`, `scripts/yarn.lock` (new) | Scripts workspace depending on `"@drift-labs/sdk": "link:../sdk"` | Scripts (and later the UI) use the locally built SDK, never the npm package |
+| `scripts/smoke-sdk.ts` (new) | Reads the live devnet SOL/USD feed with both clients through the linked SDK | End-to-end check of the build and link |
+
+Known limitations, left as upstream has them:
+- `DriftClient.postPythPullOracleUpdateAtomic`, `postMultiPythPullOracleUpdatesAtomic` and `updatePythPullOracle` call instructions upstream removed, so they fail at runtime (upstream HEAD has the same problem). Fresh Pyth prices have to be posted through Pyth's own receiver, which Phase 1 allows.
+- `getMultipleBetweenOracleSources` (used by `User` liquidation-price helpers when a spot market and a perp market share one oracle account) assumes the two sources differ by a constant factor. SOL² doesn't. Don't list a SOL spot market on the same SOL/USD account.
+
+### SDK commands (Node 24)
+
+```sh
+cd sdk && yarn install --frozen-lockfile && yarn build
+cd scripts && yarn install && yarn smoke:sdk
+cd sdk && NODE_OPTIONS=--no-experimental-strip-types yarn test --exit
+```
+
+Node 24 strips TypeScript types itself, so mocha loads some test files as ES modules and upstream's JSON imports fail. `--no-experimental-strip-types` makes mocha fall back to ts-node. `--exit` is needed because an upstream account-loader test leaves a timer open. Result: 91 passing, 17 failing. The same 17 tests fail on an untouched checkout of upstream (`tests/amm`, `tests/user`, `tests/decode`, `tests/accounts`), and upstream CI never runs these suites.
