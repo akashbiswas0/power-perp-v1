@@ -69,7 +69,9 @@ export async function setPythPullPrice(
 
 	const existing = await context.connection.getAccountInfo(address);
 	if (!existing) {
-		throw new Error(`${address.toBase58()} not found: create it with mockPythPullOracle`);
+		throw new Error(
+			`${address.toBase58()} not found: create it with mockPythPullOracle`
+		);
 	}
 	context.context.setAccount(address, {
 		executable: false,
