@@ -26,7 +26,7 @@ This repo is a fork of [velocity-exchange/protocol-v2](https://github.com/veloci
 | `rust-toolchain.toml` | Pins host Rust to 1.70.0, as upstream CI does. Upstream has no toolchain file. |
 | `scripts/toolchain-env.sh` | Run `source scripts/toolchain-env.sh` in each shell. It puts Solana 1.16.27 first on PATH and selects Node 24 via nvm. On macOS it also points host C builds at Apple clang, which fixes blake3's `'assert.h' file not found` during `cargo build-sbf`. Global defaults (Solana active release, avm, rustup, nvm) are not changed. |
 | `scripts/cargo-test.sh` | Runs CI's `cargo test --lib`. On Apple Silicon it uses the x86_64 Rust 1.70.0 toolchain under Rosetta, because upstream's zero-copy test fixtures hit bytemuck alignment panics on arm64 (u128 is 16-byte aligned there, 8-byte on x86_64/Rust 1.70). |
-| `.gitignore` | Ignores `/keys` (program and admin keypairs) |
+| `.gitignore` | Ignores keypairs (`/keys`, `*keypair*.json`) and env files (`.env`, `.env.*`, but not `.env.example`) |
 | `docs/research-notes.md` | Power perp research digest |
 | `docs/implementation-plan.md` | The phased implementation plan |
 | `CHANGES.md` | This file |
