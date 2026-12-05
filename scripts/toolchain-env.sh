@@ -19,6 +19,16 @@ if [ ! -x "$SOLANA_1_16_BIN/solana" ]; then
 fi
 export PATH="$SOLANA_1_16_BIN:$PATH"
 
+# macOS: cargo-build-sbf exports CC=<platform-tools clang>. Host-side C builds inside the SBF
+# build also pick that up, and it can't find the macOS SDK headers. Example: blake3's build
+# script, compiling NEON C for aarch64-apple-darwin, fails with "'assert.h' file not found".
+# The cc crate checks CC_<target> before CC, so point host targets at Apple's clang.
+# SBF compilation still uses the platform-tools clang.
+if [ "$(uname -s)" = "Darwin" ]; then
+  export CC_aarch64_apple_darwin=/usr/bin/clang
+  export CC_x86_64_apple_darwin=/usr/bin/clang
+fi
+
 if [ -s "$HOME/.nvm/nvm.sh" ]; then
   . "$HOME/.nvm/nvm.sh"
   nvm use 24 >/dev/null || echo "nvm: Node 24 not installed (run: nvm install 24)" >&2
