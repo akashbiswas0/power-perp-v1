@@ -148,7 +148,7 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 		[, , clients, users] = await initUserAccounts(
 			1,
 			usdcMint,
-			usd(5000),
+			usd(6000),
 			context,
 			[0],
 			[0],
