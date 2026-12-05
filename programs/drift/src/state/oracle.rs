@@ -223,6 +223,7 @@ impl From<OracleSource> for u8 {
             OracleSource::PythLazer1K => 13,
             OracleSource::PythLazer1M => 14,
             OracleSource::PythLazerStableCoin => 15,
+            OracleSource::PythPullSquared => 16,
         }
     }
 }
