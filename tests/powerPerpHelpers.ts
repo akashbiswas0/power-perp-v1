@@ -4,7 +4,13 @@
 // account directly into the bankrun bank, owned by Pyth's own receiver program. That's the
 // same owner as Pyth's sponsored price feeds on devnet, which the fork allows in OracleMap.
 import { BN, BorshAccountsCoder, Idl } from '@coral-xyz/anchor';
-import { Keypair, LAMPORTS_PER_SOL, PublicKey } from '@solana/web3.js';
+import {
+	Keypair,
+	LAMPORTS_PER_SOL,
+	PublicKey,
+	SystemProgram,
+	Transaction,
+} from '@solana/web3.js';
 import pythSolanaReceiverIdl from '../sdk/src/idl/pyth_solana_receiver.json';
 import { BankrunContextWrapper } from '../sdk/src/bankrun/bankrunConnection';
 
