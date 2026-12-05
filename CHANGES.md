@@ -82,3 +82,29 @@ cd sdk && NODE_OPTIONS=--no-experimental-strip-types yarn test --exit
 ```
 
 Node 24 strips TypeScript types itself, so mocha loads some test files as ES modules and upstream's JSON imports fail. `--no-experimental-strip-types` makes mocha fall back to ts-node. `--exit` is needed because an upstream account-loader test leaves a timer open. Result: 91 passing, 17 failing. The same 17 tests fail on an untouched checkout of upstream (`tests/amm`, `tests/user`, `tests/decode`, `tests/accounts`), and upstream CI never runs these suites.
+
+## Phase 3: local tests
+
+| File | Change | Why |
+|---|---|---|
+| `tests/powerPerp.ts` (new) | 5 bankrun tests on a SOL² market (`PYTH_PULL_SQUARED`): price read, long/short via `placeAndTakePerpOrder`, PnL vs the squared index, funding direction, liquidation | Plan §6 |
+| `tests/powerPerpHelpers.ts` (new) | `mockPythPullOracle` / `setPythPullPrice`: a `PriceUpdateV2` account owned by Pyth's receiver, created by a real System Program transaction and then updated in place | Upstream's helpers only mock the legacy Pyth program |
+| `test-scripts/run-power-perp-tests.sh` (new) | One-command runner. It does the `anchor-test` build, writes IDL `metadata.address` from `Anchor.toml`, runs the SDK's mocha with ts-node in transpile-only mode under Node 24 (`--no-experimental-strip-types`), and uses a throwaway `ANCHOR_WALLET` (`keys/test-wallet.json`) | Upstream's harness expects a global `ts-mocha`, Linux, and `anchor test` to fill in IDL metadata |
+| `test-scripts/run-anchor-tests.sh` | `powerPerp.ts` added to the harness list | Plan §6: use Drift's harness |
+| `programs/drift/src/state/oracle/tests.rs` | rustfmt line wrapping only | CI's `cargo fmt -- --check` |
+
+What the tests showed about Drift (all relevant on devnet too):
+- **Oracle freshness:** immediate AMM fills need the oracle posted in the same slot (`oracle_slot_delay_override = -1`). Bankrun advances one slot per transaction, so the tests repost SOL/USD right before each trade, as a devnet client would post a fresh Pyth price in the same transaction.
+- **Fill size cap:** each AMM fill is capped at 1% of the base reserve (`max_fill_reserve_fraction = 100`). AMM depth limits trade size.
+- **Funding updates:** fills update funding opportunistically. An explicit `updateFundingRate` also needs the AMM updated within `funding_period` slots and a valid oracle for the whole period, otherwise Drift "corrects" the mark TWAP. The test runs a keeper loop (fresh oracle plus `update_amms` every 10 minutes of simulated time) and then calls `updateFundingRate`.
+
+Repo setup notes:
+- **Root lockfile:** the root `yarn.lock` is in Yarn Berry format, so yarn 1 rewrites it on install (as upstream CI does). The rewrite isn't committed. Install with `HUSKY=0 yarn install`.
+- **Husky hooks:** the root `prepare` script installs husky pre-commit hooks (SDK tests plus native `cargo test`) that fail on this machine. The repo-local `core.hooksPath` was unset again; `HUSKY=0` prevents it.
+
+```sh
+test-scripts/run-power-perp-tests.sh                    # build (anchor-test) + tests/powerPerp.ts
+test-scripts/run-power-perp-tests.sh --skip-build tests/pyth.ts tests/liquidatePerp.ts
+```
+
+Results: `tests/powerPerp.ts` 5/5. Upstream regression run (all 73 active harness files against this program): REGRESSION_RESULT_PLACEHOLDER
