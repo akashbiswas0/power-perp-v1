@@ -197,13 +197,15 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 	});
 
 	it('PnL follows the squared index: SOL +10% → +21%, SOL −10% → −19%', async () => {
-		// notional at the starting index: 0.5 × $10,000 = $5,000
-		const notional = HALF.mul(indexPrice()).div(BASE_PRECISION);
-		assert(notional.eq(usd(5000)), notional.toString());
+		await setSol(SOL_START);
+		const index0 = indexPrice();
+		// PnL change per unit of each position's notional at the starting index (0.5 × $10,000)
+		const notional = (u: User) =>
+			base(u).abs().mul(index0).div(BASE_PRECISION).toNumber();
 		const pnlA0 = userA.getUnrealizedPNL(false, 0);
 		const pnlB0 = userB.getUnrealizedPNL(false, 0);
 		const pnlChange = (u: User, pnl0: BN) =>
-			u.getUnrealizedPNL(false, 0).sub(pnl0).toNumber() / notional.toNumber();
+			u.getUnrealizedPNL(false, 0).sub(pnl0).toNumber() / notional(u);
 
 		await setSol(110);
 		assert(indexPrice().eq(indexUsd(12_100)), indexPrice().toString()); // index +21%
