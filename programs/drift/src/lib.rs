@@ -62,9 +62,9 @@ pub fn program_entry<'info>(
 }
 
 #[cfg(feature = "mainnet-beta")]
-declare_id!("dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH");
+declare_id!("7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX");
 #[cfg(not(feature = "mainnet-beta"))]
-declare_id!("dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH");
+declare_id!("7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX");
 
 #[program]
 pub mod drift {
