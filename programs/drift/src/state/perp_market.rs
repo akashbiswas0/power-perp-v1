@@ -1657,6 +1657,10 @@ impl AMM {
             OracleSource::PythLazerStableCoin => Ok(Some(
                 self.get_pyth_twap(price_oracle, &OracleSource::PythLazerStableCoin)?,
             )),
+            // power-perp fork: square of Pyth's EMA price
+            OracleSource::PythPullSquared => Ok(Some(square_price(
+                self.get_pyth_twap(price_oracle, &OracleSource::PythPull)?,
+            )?)),
         }
     }
 
