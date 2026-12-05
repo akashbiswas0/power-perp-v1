@@ -13,3 +13,6 @@ sdk/src/**/*.js.map
 migrations
 /**/*.env
 vendor
+
+# power-perp: local keypairs (never commit)
+/keys
