@@ -48,9 +48,7 @@ describe('PythPullSquared oracle (power-perp)', () => {
 		expect(squared.confidence.toString()).to.equal('4796005');
 		expect(squared.slot.toString()).to.equal('529860126');
 		expect(squared.slot.toString()).to.equal(base.slot.toString());
-		expect(squared.sequenceId.toString()).to.equal(
-			base.sequenceId.toString()
-		);
+		expect(squared.sequenceId.toString()).to.equal(base.sequenceId.toString());
 		expect(squared.hasSufficientNumberOfDataPoints).to.equal(true);
 	});
 
