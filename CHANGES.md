@@ -40,3 +40,17 @@ scripts/cargo-test.sh                 # cargo test --lib (x86_64 toolchain on Ap
 ```
 
 The devnet build drops the `mainnet-beta` feature and keeps `no-entrypoint`. `no-entrypoint` only removes Anchor's generated entrypoint, because Drift defines its own (`program_entry` in `lib.rs`). Don't use `--no-default-features` alone: that would define two entrypoints.
+
+## Phase 1: squared oracle (program)
+
+| File | Change | Why |
+|---|---|---|
+| `programs/drift/src/state/oracle.rs` | `OracleSource::PythPullSquared` appended as the last variant (Borsh tag 16). `TryFrom<u8>` and `From<OracleSource> for u8` map it to 16. `get_oracle_price` routes it to the new `get_pyth_pull_squared_price`. New helpers `square_oracle_price_data` and `square_price`. | The SOL² index. It reads the Pyth pull account exactly like `PythPull` (format, delay, sequence id), then reports price = p²/1e6 and confidence = 2·p·c/1e6. A non-positive underlying price passes through unchanged, so oracle validity still rejects it instead of turning it into a positive index. |
+| `programs/drift/src/state/perp_market.rs` | `AMM::get_oracle_twap`: arm returning the square of Pyth's EMA price | Exhaustive match. Used by `update_amm_oracle_twap`. |
+| `programs/drift/src/instructions/admin.rs` | `initialize_perp_market`: arm using the squared price, with the squared EMA as the initial oracle TWAP | Exhaustive match. Market init reads the oracle. |
+| `programs/drift/src/ids.rs` | New `pyth_receiver_program` id (`rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`) | Pyth's own receiver program. The vendored `pyth_solana_receiver_sdk::ID` is Drift's receiver deployment (`G6EoTTTg…`), so it can't be used. |
+| `programs/drift/src/state/oracle_map.rs` | `EXTERNAL_ORACLE_PROGRAM_IDS` goes from 4 to 5 entries; adds `pyth_receiver_program` | Lets Pyth's sponsored price feeds (owned by `rec5EKMG…`) load as oracles. Upstream only accepted Drift's receiver. Approved by the user. |
+| `programs/drift/src/state/oracle/tests.rs` | New `pyth_pull_squared` test module (9 tests) | Plan §4.6 cases, staleness equivalence with `PythPull`, squared TWAP, a real devnet SOL/USD account owned by Pyth's receiver, unknown owners still rejected, and enum tags |
+| `docs/oracle-guardrails.md` (new) | Guard-rail thresholds against a squared index, with proposals | Plan §4.5 |
+
+Deliberately unchanged: `OracleSource::is_pyth_pull_oracle()` and `get_pyth_multiple()`. The squared source always reads through `PythPull`, so these helpers never receive it.
