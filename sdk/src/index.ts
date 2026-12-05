@@ -101,6 +101,7 @@ export * from './openbook/openbookV2Subscriber';
 export * from './openbook/openbookV2FulfillmentConfigMap';
 export * from './oracles/pythClient';
 export * from './oracles/pythPullClient';
+export * from './oracles/pythPullSquaredClient';
 export * from './oracles/pythLazerClient';
 export * from './oracles/switchboardOnDemandClient';
 export * from './oracles/oracleId';
