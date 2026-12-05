@@ -5,7 +5,8 @@ use std::convert::TryFrom;
 use crate::error::{DriftResult, ErrorCode};
 use crate::math::casting::Cast;
 use crate::math::constants::{
-    PERCENTAGE_PRECISION, PRICE_PRECISION, PRICE_PRECISION_I64, PRICE_PRECISION_U64,
+    PERCENTAGE_PRECISION, PRICE_PRECISION, PRICE_PRECISION_I128, PRICE_PRECISION_I64,
+    PRICE_PRECISION_U64,
 };
 use crate::math::safe_math::SafeMath;
 use switchboard::{AggregatorAccountData, SwitchboardDecimal};
