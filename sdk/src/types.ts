@@ -184,6 +184,8 @@ export class OracleSourceNum {
 	static readonly PYTH_LAZER_1K = 13;
 	static readonly PYTH_LAZER_1M = 14;
 	static readonly PYTH_LAZER_STABLE_COIN = 15;
+	// power-perp fork (SDK-internal numbering used in oracle ids, not the on-chain tag)
+	static readonly PYTH_PULL_SQUARED = 16;
 }
 
 export class OrderType {
