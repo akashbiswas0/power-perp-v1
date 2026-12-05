@@ -54,9 +54,9 @@ use crate::state::insurance_fund_stake::InsuranceFundStake;
 use crate::state::insurance_fund_stake::ProtocolIfSharesTransferConfig;
 use crate::state::oracle::get_sb_on_demand_price;
 use crate::state::oracle::{
-    get_oracle_price, get_prelaunch_price, get_pyth_price, get_switchboard_price,
-    HistoricalIndexData, HistoricalOracleData, OraclePriceData, OracleSource, PrelaunchOracle,
-    PrelaunchOracleParams,
+    get_oracle_price, get_prelaunch_price, get_pyth_price, get_pyth_pull_squared_price,
+    get_switchboard_price, square_price, HistoricalIndexData, HistoricalOracleData,
+    OraclePriceData, OracleSource, PrelaunchOracle, PrelaunchOracleParams,
 };
 use crate::state::oracle_map::OracleMap;
 use crate::state::paused_operations::{InsuranceFundOperation, PerpOperation, SpotOperation};
