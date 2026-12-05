@@ -82,9 +82,9 @@ export class EventsServerLogProvider implements LogProvider {
 					event.txSig,
 					event.slot,
 					[
-						'Program dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH invoke [1]',
+						'Program 7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX invoke [1]',
 						event.rawLog,
-						'Program dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH success',
+						'Program 7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX success',
 					],
 					undefined,
 					event.txSigIndex
