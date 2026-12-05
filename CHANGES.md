@@ -107,4 +107,4 @@ test-scripts/run-power-perp-tests.sh                    # build (anchor-test) + 
 test-scripts/run-power-perp-tests.sh --skip-build tests/pyth.ts tests/liquidatePerp.ts
 ```
 
-Results: `tests/powerPerp.ts` 5/5. Upstream regression run (all 73 active harness files against this program): REGRESSION_RESULT_PLACEHOLDER
+Results: `tests/powerPerp.ts` 5/5. Upstream regression run (all 73 active harness files against this program, one process per file): 334 passing, 0 failing; every file ran at least one test (about 8 minutes).
