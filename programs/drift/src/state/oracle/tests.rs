@@ -465,7 +465,11 @@ mod pyth_pull_squared {
             let v_base = validity(&base, OracleSource::PythPull);
             let v_sq = validity(&sq, OracleSource::PythPullSquared);
             assert_eq!(v_base, expected, "PythPull at delay {}", delay);
-            assert_eq!(v_sq, v_base, "PythPullSquared vs PythPull at delay {}", delay);
+            assert_eq!(
+                v_sq, v_base,
+                "PythPullSquared vs PythPull at delay {}",
+                delay
+            );
 
             for action in [
                 DriftAction::FillOrderAmmImmediate,
@@ -515,7 +519,8 @@ mod pyth_pull_squared {
             oracle_source: OracleSource::PythPullSquared,
             ..AMM::default()
         };
-        assert_eq!(amm.get_oracle_twap(&info, 10).unwrap(), Some(8_100_000_000)); // $90² = $8,100
+        assert_eq!(amm.get_oracle_twap(&info, 10).unwrap(), Some(8_100_000_000));
+        // $90² = $8,100
     }
 
     #[test]
@@ -548,7 +553,10 @@ mod pyth_pull_squared {
             oracle_source: OracleSource::PythPullSquared,
             ..AMM::default()
         };
-        assert_eq!(amm.get_oracle_twap(&info, slot).unwrap(), Some(3_139_856_000));
+        assert_eq!(
+            amm.get_oracle_twap(&info, slot).unwrap(),
+            Some(3_139_856_000)
+        );
     }
 
     #[test]
@@ -569,7 +577,10 @@ mod pyth_pull_squared {
             OracleSource::PythLazerStableCoin.try_to_vec().unwrap(),
             vec![15]
         );
-        assert_eq!(OracleSource::PythPullSquared.try_to_vec().unwrap(), vec![16]);
+        assert_eq!(
+            OracleSource::PythPullSquared.try_to_vec().unwrap(),
+            vec![16]
+        );
         assert_eq!(
             OracleSource::try_from(16_u8).unwrap(),
             OracleSource::PythPullSquared
