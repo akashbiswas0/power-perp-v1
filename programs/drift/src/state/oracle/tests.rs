@@ -574,6 +574,7 @@ mod pyth_pull_squared {
             OracleSource::try_from(16_u8).unwrap(),
             OracleSource::PythPullSquared
         );
+        assert_eq!(u8::from(OracleSource::PythPullSquared), 16);
         assert!(OracleSource::try_from(17_u8).is_err());
     }
 }
