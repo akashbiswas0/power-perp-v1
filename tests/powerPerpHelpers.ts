@@ -32,6 +32,10 @@ const toPythInt = (usd: number) => new BN(Math.round(usd * 10 ** -EXPONENT));
  * immediately when the oracle was posted in the same slot (oracle_slot_delay_override = -1).
  * So call this right before each trade, as a devnet client would post a fresh Pyth update
  * in the same transaction.
+ *
+ * Only the data is overwritten; the account's lamports are kept. Changing lamports with
+ * setAccount breaks bankrun's capitalization check on the next slot warp
+ * ("calculate_accounts_hash_with_verify mismatch").
  */
 export async function setPythPullPrice(
 	context: BankrunContextWrapper,
