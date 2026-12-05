@@ -45,6 +45,7 @@ export function getOracleSourceFromNum(sourceNum: number): OracleSource {
 	if (sourceNum === OracleSourceNum.PYTH_LAZER_1M) return 'pythLazer1M';
 	if (sourceNum === OracleSourceNum.PYTH_LAZER_STABLE_COIN)
 		return 'pythLazerStableCoin';
+	if (sourceNum === OracleSourceNum.PYTH_PULL_SQUARED) return 'pythPullSquared';
 	throw new Error('Invalid oracle source');
 }
 
