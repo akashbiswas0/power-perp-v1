@@ -25,6 +25,10 @@ export function getOracleClient(
 		return new PythPullClient(connection);
 	}
 
+	if (isVariant(oracleSource, 'pythPullSquared')) {
+		return new PythPullSquaredClient(connection);
+	}
+
 	if (isVariant(oracleSource, 'pyth1K')) {
 		return new PythClient(connection, new BN(1000));
 	}
