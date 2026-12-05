@@ -134,6 +134,9 @@ pub enum OracleSource {
     PythLazer1K,
     PythLazer1M,
     PythLazerStableCoin,
+    // power-perp fork: appended last so existing variants keep their tags (16). Reads a Pyth
+    // pull PriceUpdateV2 account like PythPull and reports price² (the SOL² power perp index).
+    PythPullSquared,
 }
 
 impl OracleSource {
