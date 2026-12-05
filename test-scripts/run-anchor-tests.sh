@@ -22,6 +22,7 @@ test_files=(
   # updateK.ts
   # postOnlyAmmFulfillment.ts
   # TODO BROKEN ^^
+  powerPerp.ts # power-perp fork: SOL² market on PythPullSquared
 	builderCodes.ts
   decodeUser.ts
   scaleOrders.ts
