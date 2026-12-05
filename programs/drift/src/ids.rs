@@ -19,6 +19,15 @@ pub mod drift_oracle_receiver_program {
     declare_id!("G6EoTTTgpkNBtVXo96EQp2m6uwwVh2Kt6YidjkmQqoha");
 }
 
+/// Pyth's own Solana receiver program (power-perp fork). It owns Pyth's sponsored price feed
+/// accounts, e.g. SOL/USD 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE. Upstream only accepts
+/// price updates owned by Drift's receiver deployment above. The vendored
+/// `pyth_solana_receiver_sdk::ID` is also set to Drift's deployment, so it can't be used here.
+pub mod pyth_receiver_program {
+    use solana_program::declare_id;
+    declare_id!("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+}
+
 pub mod pyth_lazer_program {
     use solana_program::declare_id;
     declare_id!("pytd2yyk641x7ak7mkaasSJVXh6YYZnC7wTmtgAyxPt");
