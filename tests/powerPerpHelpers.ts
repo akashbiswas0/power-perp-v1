@@ -64,21 +64,38 @@ export async function setPythPullPrice(
 	const data = Buffer.alloc(PRICE_UPDATE_V2_LEN);
 	encoded.copy(data);
 
+	const existing = await context.connection.getAccountInfo(address);
+	if (!existing) {
+		throw new Error(`${address.toBase58()} not found: create it with mockPythPullOracle`);
+	}
 	context.context.setAccount(address, {
 		executable: false,
 		owner: PYTH_RECEIVER_PROGRAM_ID,
-		lamports: LAMPORTS_PER_SOL,
+		lamports: existing.lamports,
 		data,
 	});
 }
 
-/** Create a mock Pyth pull price account at a fresh address. */
+/**
+ * Create a mock Pyth pull price account owned by Pyth's receiver. The account is created by a
+ * real System Program transaction funded by the payer, so lamports are accounted for.
+ */
 export async function mockPythPullOracle(
 	context: BankrunContextWrapper,
 	priceUsd: number,
 	confUsd?: number
 ): Promise<PublicKey> {
-	const address = Keypair.generate().publicKey;
-	await setPythPullPrice(context, address, priceUsd, confUsd);
-	return address;
+	const account = Keypair.generate();
+	const tx = new Transaction().add(
+		SystemProgram.createAccount({
+			fromPubkey: context.context.payer.publicKey,
+			newAccountPubkey: account.publicKey,
+			lamports: LAMPORTS_PER_SOL / 100, // rent-exempt for 134 bytes
+			space: PRICE_UPDATE_V2_LEN,
+			programId: PYTH_RECEIVER_PROGRAM_ID,
+		})
+	);
+	await context.sendTransaction(tx, [account]);
+	await setPythPullPrice(context, account.publicKey, priceUsd, confUsd);
+	return account.publicKey;
 }
