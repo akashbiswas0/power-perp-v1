@@ -45,7 +45,10 @@ export async function setPythPullPrice(
 	emaPriceUsd = priceUsd
 ): Promise<void> {
 	const slot = await context.connection.getSlot();
-	const now = context.connection.getTime();
+	// the bank's clock, not connection.getTime(), which is cached and lags after moveTimeForward
+	const now = Number(
+		(await context.context.banksClient.getClock()).unixTimestamp
+	);
 	const encoded = await coder.encode('priceUpdateV2', {
 		writeAuthority: PublicKey.default,
 		verificationLevel: { full: {} },
