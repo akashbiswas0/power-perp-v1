@@ -14,5 +14,9 @@ migrations
 /**/*.env
 vendor
 
-# power-perp: local keypairs (never commit)
+# power-perp: local keypairs and env files (never commit)
 /keys
+*keypair*.json
+.env
+.env.*
+!.env.example
