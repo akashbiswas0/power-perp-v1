@@ -413,7 +413,7 @@ fn calc_adjust_amm_tests_sufficent_fee_for_repeg() {
 #[test]
 pub fn adjust_amm_with_market_config_flag_sol_perp() {
     let key = Pubkey::default();
-    let owner = Pubkey::from_str("dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH").unwrap();
+    let owner = Pubkey::from_str("7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX").unwrap();
     let mut lamports = 0;
 
     // SOL (as of slot 405286944)
@@ -647,7 +647,7 @@ pub fn adjust_amm_with_market_config_flag_sol_perp() {
 #[test]
 pub fn adjust_amm_with_market_config_flag_eth_perp() {
     let key = Pubkey::default();
-    let owner = Pubkey::from_str("dRiftyHA39MWEi3m9aunc5MzRF1JYuBsbn6VPcn33UH").unwrap();
+    let owner = Pubkey::from_str("7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX").unwrap();
     let mut lamports = 0;
 
     // ETH (as of slot 405287065)
