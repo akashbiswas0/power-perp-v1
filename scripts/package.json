@@ -1,0 +1,20 @@
+{
+	"name": "power-perp-scripts",
+	"version": "0.0.0",
+	"private": true,
+	"license": "Apache-2.0",
+	"description": "Devnet scripts for the SOL² power perp. Uses the locally built SDK in ../sdk (link:), never the npm @drift-labs/sdk.",
+	"scripts": {
+		"smoke:sdk": "tsx smoke-sdk.ts"
+	},
+	"dependencies": {
+		"@drift-labs/sdk": "link:../sdk",
+		"@solana/web3.js": "1.98.0"
+	},
+	"devDependencies": {
+		"tsx": "^4.19.0"
+	},
+	"engines": {
+		"node": "^24.0.0"
+	}
+}
