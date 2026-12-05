@@ -163,6 +163,8 @@ export class OracleSource {
 	static readonly PYTH_LAZER_1K = { pythLazer1K: {} };
 	static readonly PYTH_LAZER_1M = { pythLazer1M: {} };
 	static readonly PYTH_LAZER_STABLE_COIN = { pythLazerStableCoin: {} };
+	// power-perp fork: Pyth pull price squared (SOL² index). On-chain tag 16.
+	static readonly PYTH_PULL_SQUARED = { pythPullSquared: {} };
 }
 
 export class OracleSourceNum {
