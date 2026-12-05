@@ -116,12 +116,13 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 		await initializeQuoteSpotMarket(admin, usdcMint.publicKey);
 		await admin.updatePerpAuctionDuration(new BN(0)); // market orders fill against the AMM at once
 
-		// AMM pegged at the SOL² index with 50 contracts of depth, so 1 net contract moves the mark ~4%
+		// AMM pegged at the SOL² index with 500 contracts of depth. Drift caps each AMM fill at 1%
+		// of the base reserve (max_fill_reserve_fraction = 100), i.e. 5 contracts here.
 		await admin.initializePerpMarket(
 			0,
 			solOracle,
-			AMM_RESERVE_PRECISION.muln(50),
-			AMM_RESERVE_PRECISION.muln(50),
+			AMM_RESERVE_PRECISION.muln(500),
+			AMM_RESERVE_PRECISION.muln(500),
 			new BN(FUNDING_PERIOD),
 			new BN(SOL_START * SOL_START).mul(PEG_PRECISION),
 			OracleSource.PYTH_PULL_SQUARED,
