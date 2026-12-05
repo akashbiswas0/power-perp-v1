@@ -243,10 +243,16 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 		const quoteA0 = userA.getPerpPosition(0).quoteAssetAmount;
 		const quoteB0 = userB.getPerpPosition(0).quoteAssetAmount;
 
-		// Move past the next on-the-hour funding window. Funding is blocked if the AMM wasn't
-		// updated within funding_period slots, so touch it with a minimum-size fresh trade.
-		await context.moveTimeForward(2 * FUNDING_PERIOD);
-		await trade(longC, PositionDirection.LONG, BASE_PRECISION.divn(10_000));
+		// Let two funding periods pass the way the devnet keeper will run them: every 10 minutes,
+		// post a fresh oracle price and crank update_amms so the mark and oracle TWAPs keep
+		// accruing with a valid oracle. One big jump leaves the oracle stale and Drift
+		// "corrects" the mark TWAP. A trade would also update funding implicitly during the fill.
+		for (let i = 0; i < 12; i++) {
+			await context.moveTimeForward(FUNDING_PERIOD / 6);
+			await setSol(solNow);
+			await admin.updateAMMs([0]);
+		}
+		await setSol(solNow);
 		await admin.updateFundingRate(0, solOracle);
 		await refresh();
 
