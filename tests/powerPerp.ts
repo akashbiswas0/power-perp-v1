@@ -227,7 +227,9 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 	});
 
 	it('funding: extra longs push the mark above the index and longs pay shorts', async () => {
-		await trade(longC, PositionDirection.LONG, BASE_PRECISION); // users net long 1 contract
+		await setSol(SOL_START);
+		// users end up net long 2 contracts; mark ≈ index × (500/498)² ≈ +0.8%
+		await trade(longC, PositionDirection.LONG, BASE_PRECISION.muln(2));
 		const mark = calculateReservePrice(
 			admin.getPerpMarketAccount(0),
 			admin.getMMOracleDataForPerpMarket(0)
