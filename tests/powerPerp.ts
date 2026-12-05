@@ -211,7 +211,11 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 		assert(indexPrice().eq(indexUsd(12_100)), indexPrice().toString()); // index +21%
 		const upA = pnlChange(userA, pnlA0);
 		const upB = pnlChange(userB, pnlB0);
-		console.log(`SOL +10%: index +21%, long PnL ${(upA * 100).toFixed(4)}%, short PnL ${(upB * 100).toFixed(4)}%`);
+		console.log(
+			`SOL +10%: index +21%, long PnL ${(upA * 100).toFixed(4)}%, short PnL ${(
+				upB * 100
+			).toFixed(4)}%`
+		);
 		assert.closeTo(upA, 0.21, 1e-6);
 		assert.closeTo(upB, -0.21, 1e-6);
 
@@ -219,7 +223,11 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 		assert(indexPrice().eq(indexUsd(8_100)), indexPrice().toString()); // index −19%
 		const downA = pnlChange(userA, pnlA0);
 		const downB = pnlChange(userB, pnlB0);
-		console.log(`SOL −10%: index −19%, long PnL ${(downA * 100).toFixed(4)}%, short PnL ${(downB * 100).toFixed(4)}%`);
+		console.log(
+			`SOL −10%: index −19%, long PnL ${(downA * 100).toFixed(
+				4
+			)}%, short PnL ${(downB * 100).toFixed(4)}%`
+		);
 		assert.closeTo(downA, -0.19, 1e-6);
 		assert.closeTo(downB, 0.19, 1e-6);
 
@@ -235,7 +243,11 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 			admin.getMMOracleDataForPerpMarket(0)
 		);
 		const premium = mark.sub(indexPrice()).toNumber() / indexPrice().toNumber();
-		console.log(`mark ${mark.toString()} vs index ${indexPrice().toString()} (premium ${(premium * 100).toFixed(3)}%)`);
+		console.log(
+			`mark ${mark.toString()} vs index ${indexPrice().toString()} (premium ${(
+				premium * 100
+			).toFixed(3)}%)`
+		);
 		assert(premium > 0, 'mark above index');
 		assert(premium < 0.1, 'inside the 10% mark/oracle divergence guard rail');
 
@@ -276,7 +288,9 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 		await refresh();
 		const paidA = userA.getPerpPosition(0).quoteAssetAmount.sub(quoteA0);
 		const receivedB = userB.getPerpPosition(0).quoteAssetAmount.sub(quoteB0);
-		console.log(`funding settled: A ${paidA.toString()}, B +${receivedB.toString()} (quote, 1e6)`);
+		console.log(
+			`funding settled: A ${paidA.toString()}, B +${receivedB.toString()} (quote, 1e6)`
+		);
 		assert(paidA.lt(ZERO));
 		assert(receivedB.gt(ZERO));
 	});
@@ -284,7 +298,10 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 	it('liquidation: SOL rallies against short B and a liquidator takes over', async () => {
 		await setSol(115); // SOL +15% → index $13,225 (+32.25%)
 		assert(indexPrice().eq(indexUsd(13_225)), indexPrice().toString());
-		assert(userB.canBeLiquidated().canBeLiquidated, 'B below maintenance margin');
+		assert(
+			userB.canBeLiquidated().canBeLiquidated,
+			'B below maintenance margin'
+		);
 		assert(!userA.canBeLiquidated().canBeLiquidated, 'A is not');
 
 		const baseB0 = base(userB);
@@ -299,7 +316,9 @@ describe('power perp: SOL² market on a PythPullSquared oracle', () => {
 
 		const baseB1 = base(userB);
 		const baseL = base(userL);
-		console.log(`B short ${baseB0.toString()} → ${baseB1.toString()}, liquidator ${baseL.toString()}`);
+		console.log(
+			`B short ${baseB0.toString()} → ${baseB1.toString()}, liquidator ${baseL.toString()}`
+		);
 		assert(baseL.lt(ZERO), 'liquidator took over a short');
 		assert(baseB1.abs().lt(baseB0.abs()), 'B position reduced');
 		assert(baseB1.sub(baseB0).eq(baseL.neg()), 'transferred size matches');
