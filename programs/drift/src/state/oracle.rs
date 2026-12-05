@@ -198,6 +198,7 @@ impl TryFrom<u8> for OracleSource {
             13 => Ok(OracleSource::PythLazer1K),
             14 => Ok(OracleSource::PythLazer1M),
             15 => Ok(OracleSource::PythLazerStableCoin),
+            16 => Ok(OracleSource::PythPullSquared),
             _ => Err(ErrorCode::InvalidOracle),
         }
     }
