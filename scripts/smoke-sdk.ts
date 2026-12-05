@@ -52,14 +52,22 @@ async function main() {
 	console.log(`SDK program id : ${DRIFT_PROGRAM_ID}`);
 	console.log(
 		`feed owner     : ${info.owner.toBase58()} ${
-			info.owner.toBase58() === PYTH_RECEIVER ? '(Pyth receiver)' : '(unexpected!)'
+			info.owner.toBase58() === PYTH_RECEIVER
+				? '(Pyth receiver)'
+				: '(unexpected!)'
 		}`
 	);
 	console.log(`SOL            : $${usd(sol.price)}  ± $${usd(sol.confidence)}`);
 	console.log(
-		`SOL² index     : $${usd(solSquared.price)}  ± $${usd(solSquared.confidence)}`
+		`SOL² index     : $${usd(solSquared.price)}  ± $${usd(
+			solSquared.confidence
+		)}`
 	);
-	console.log(`posted slot    : ${solSquared.slot.toString()} (age ${slot - solSquared.slot.toNumber()} slots)`);
+	console.log(
+		`posted slot    : ${solSquared.slot.toString()} (age ${
+			slot - solSquared.slot.toNumber()
+		} slots)`
+	);
 	console.log(`SOL² == SOL²/1e6 from the pull client: ${ok}`);
 	if (!ok) process.exit(1);
 }
