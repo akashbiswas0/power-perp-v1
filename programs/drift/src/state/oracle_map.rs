@@ -26,11 +26,13 @@ use crate::validate;
 
 pub(crate) type OracleIdentifier = (Pubkey, OracleSource);
 
-const EXTERNAL_ORACLE_PROGRAM_IDS: [Pubkey; 4] = [
+const EXTERNAL_ORACLE_PROGRAM_IDS: [Pubkey; 5] = [
     pyth_program::id(),
     drift_oracle_receiver_program::id(),
     switchboard_program::id(),
     switchboard_on_demand::id(),
+    // power-perp fork: accept Pyth's sponsored feeds (PriceUpdateV2 owned by Pyth's receiver)
+    pyth_receiver_program::id(),
 ];
 
 pub struct OracleMap<'a> {
