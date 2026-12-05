@@ -8,6 +8,7 @@ import { BN, Program } from '@coral-xyz/anchor';
 import { PrelaunchOracleClient } from '../oracles/prelaunchOracleClient';
 import { SwitchboardClient } from '../oracles/switchboardClient';
 import { PythPullClient } from '../oracles/pythPullClient';
+import { PythPullSquaredClient } from '../oracles/pythPullSquaredClient';
 import { SwitchboardOnDemandClient } from '../oracles/switchboardOnDemandClient';
 import { PythLazerClient } from '../oracles/pythLazerClient';
 
