@@ -39,4 +39,4 @@ bash deploy-scripts/build-devnet.sh   # upstream's devnet build: anchor build --
 scripts/cargo-test.sh                 # cargo test --lib (x86_64 toolchain on Apple Silicon)
 ```
 
-The devnet build drops the `mainnet-beta` feature and keeps `no-entrypoint`. `no-entrypoint` only removes Anchor's generated entrypoint, because Drift defines its own (`program_entry` in `lib.rs`). Don't use `--no-default-features` alone: that would define two entrypoints.
+PHASE0_BUILD_NOTE_PLACEHOLDER `no-entrypoint` only removes Anchor's generated entrypoint, because Drift defines its own (`program_entry` in `lib.rs`). Don't use `--no-default-features` alone: that would define two entrypoints.
