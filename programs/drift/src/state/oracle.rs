@@ -542,7 +542,7 @@ pub fn square_oracle_price_data(base: OraclePriceData) -> DriftResult<OraclePric
 }
 
 /// p² / PRICE_PRECISION for a price in PRICE_PRECISION. The i128 product can't overflow for
-/// any i64 input. The result only exceeds i64 (MathError) for p above ~$3.04M.
+/// any i64 input. The result only exceeds i64 (CastingFailure) for p above ~$3.04M.
 pub fn square_price(price: i64) -> DriftResult<i64> {
     let price = price.cast::<i128>()?;
     price
