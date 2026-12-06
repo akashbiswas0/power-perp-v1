@@ -12,7 +12,7 @@ import {
 import { Connection, Keypair } from "@solana/web3.js";
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
-import { dataDir, getCluster, getRpcUrl, loadDeployment } from "@/lib/server/env";
+import { dataDir, getCluster, getServerRpcUrl, loadDeployment } from "@/lib/server/env";
 import type { HistoryPoint } from "@/lib/types";
 
 const SAMPLE_MS = 10_000;
@@ -36,11 +36,13 @@ class HistorySampler {
     const cluster = getCluster();
     const deployment = loadDeployment(cluster);
     const market = deployment.perpMarkets["0"];
-    const connection = new Connection(getRpcUrl(cluster, deployment), "confirmed");
+    const connection = new Connection(getServerRpcUrl(cluster, deployment), "confirmed");
     const client = new DriftClient({
       connection,
       wallet: new Wallet(Keypair.generate()),
       programID: new PublicKey(deployment.programId),
+      // no lookup tables: the SDK's default is upstream Drift's devnet table, which isn't ours
+      marketLookupTables: [],
       opts: { commitment: "confirmed" },
       activeSubAccountId: 0,
       subAccountIds: [],
