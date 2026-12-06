@@ -103,6 +103,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
   const [pending, setPending] = useState<ActionKind | null>(null);
   const [slot, setSlot] = useState<number | null>(null);
   const loaderRef = useRef<BulkAccountLoader | null>(null);
+  const currentRef = useRef<DriftClient | null>(null);
 
   const connection = useMemo(() => new Connection(config.rpcUrl, "confirmed"), [config.rpcUrl]);
   const programId = useMemo(() => new PublicKey(config.programId), [config.programId]);
