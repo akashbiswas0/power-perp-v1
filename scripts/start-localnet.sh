@@ -43,7 +43,10 @@ else
   echo "realistic mode: starting at devnet slot $WARP"
 fi
 
-exec "$VALIDATOR" --reset --quiet --ledger test-ledger --limit-ledger-size 50000000 \
+# Default ledger limit (10,000 shreds) and warn-level logs keep test-ledger small: a 50M-shred
+# limit plus info logs of every RPC poll filled the disk (6.7 GB ledger, 464 MB log in ~1 h).
+export RUST_LOG=${RUST_LOG:-solana=warn,agave=warn}
+exec "$VALIDATOR" --reset --quiet --ledger test-ledger \
   --url devnet --warp-slot "$WARP" \
   --mint "$ADMIN" \
   --upgradeable-program "$PROGRAM_ID" target/devnet/drift.so "$ADMIN" \
