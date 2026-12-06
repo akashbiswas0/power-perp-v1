@@ -19,7 +19,16 @@ source scripts/toolchain-env.sh
 if [ "${1:-}" = "--skip-build" ]; then
   shift
 else
+  # The pinned Solana 1.16 toolchain (rustc 1.68-dev) can't compile ahash 0.8.11 (it uses
+  # BuildHasher::hash_one), which Cargo.lock holds for the SBPF v3 devnet build
+  # (scripts/build-program.sh). Build this test binary with ahash 0.8.6, then restore
+  # Cargo.lock exactly, even on failure.
+  lock_backup="$(mktemp)"
+  cp Cargo.lock "$lock_backup"
+  trap 'cp "$lock_backup" Cargo.lock; rm -f "$lock_backup"' EXIT
+  cargo update -q -p ahash@0.8.11 --precise 0.8.6
   anchor build -- --features anchor-test
+  cp "$lock_backup" Cargo.lock
 fi
 
 python3 -I - <<'EOF'
