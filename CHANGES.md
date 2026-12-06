@@ -169,3 +169,38 @@ Verified on the local validator:
 - **Other routes:** `/api/price` returns 501 without a key; `/api/history` samples every 10 s.
 - **Browser run:** both wallets connect, get USDC and deposit (each first deposit creates the Drift account). A goes long and B short $1,000 at 3x through `placeAndTake`. The position panels show entry, mark, PnL and liq. price. Both close with PnL settled: A's collateral went from $333.33 to $329.76 after fees and spread. No server errors.
 - **Screenshots:** reviewed at 390, 768 and 1280 px.
+
+## Phase 4 completed: live on devnet (plus Phase 5 on devnet)
+
+Status (Dec 6, 2026): the program is deployed and the SOL² market set up on devnet; live trades fill; the funding crank and liquidator are running; the UI passes the two-wallet browser test against devnet. No Drift program source changed.
+
+| File | Change | Why |
+|---|---|---|
+| `Cargo.lock` | `ahash` 0.7.6 → 0.7.8 and 0.8.6 → 0.8.11 (no other package changes) | The old versions enable the removed `stdsimd` feature and don't compile on the newer compiler needed for SBPF v3 |
+| `scripts/build-program.sh` (new) | Builds SBPF v3 with platform-tools v1.57 (installed `cargo-build-sbf` 3.0.13, `--tools-version v1.57 --arch v3`, same features as `build-devnet.sh`); checks the output is the final v3 layout. `--local-test` builds the v1.51 v3 variant that the local validator can run. | Devnet has SIMD-0500 active: only SBPF v3 deploys. A v1.51 v3 build is rejected with "invalid file header"; v1.57's final layout is accepted. Each build was checked by simulating the deploy on devnet. |
+| `scripts/deploy-program.ts` (new) | Deploys with raw BPF-loader instructions: create and initialize the buffer, write chunks (paced, resumable), byte-compare the buffer, simulate, deploy, byte-compare the program data | The 3.0.13 CLI can't parse the final v3 ELF; the loader verifies it on-chain. Tested end to end on localnet before devnet. |
+| `scripts/pyth-atomic.ts` (new), `scripts/smoke-trade.ts` | Orders carry their own Pyth update: `[push-oracle updatePriceFeed, placeAndTake(FullFill)]`, signed once by the trader, retried once if a newer price landed first | On a live cluster the AMM fills at once only if the oracle was posted in the order's slot (`Order::is_low_risk_for_amm`); otherwise the order sits in an auction for a filler bot |
+| `scripts/devnet-setup.ts` | Writes the public RPC URL to `deployments/*.json` and masks API keys in logs | A keyed `RPC_URL` (Helius) must never reach the committed file or the console |
+| `scripts/{devnet-setup,funding-crank,liquidator,smoke-trade}.ts`, `app/src/lib/drift/provider.tsx`, `app/src/lib/server/history.ts` | `marketLookupTables: []` | The SDK defaults to upstream Drift's devnet lookup table, which no longer decodes; setup failed on it |
+| `scripts/start-localnet.sh` | `PROGRAM_SO` selects the program file | Local tests run the v1.51 v3 build |
+| `scripts/.env.example`, `app/.env.example` | Document `RPC_URL` (scripts) and `SERVER_RPC_URL` (UI server only) | The public devnet RPC throttled the upload to ~0.25 tx/s and rate-limited two browser wallets on one machine |
+| `app/src/app/api/price/route.ts`, `app/src/lib/server/pyth-atomic.ts` (new) | `/api/price { payer }` posts and verifies the VAA (faucet key pays) and returns an `updatePriceFeed` instruction whose only signer is the trader | Same-slot oracle for UI orders; the Pyth key stays on the server |
+| `app/src/lib/drift/provider.tsx`, `app/src/lib/tx.ts` | Trade and close send `[price update, …order]` in one transaction, with one retry on a stale-price failure. Success is reported only after balances and positions refresh. | Atomic fills; acting on a stale balance had made a deposit fail its check |
+| `app/src/app/api/rpc/route.ts` (new), `app/src/lib/rpc.ts` (new), `app/src/lib/server/env.ts`, `app/src/components/providers.tsx`, `app/src/lib/types.ts` | `SERVER_RPC_URL` for server routes; on devnet, browsers use the `/api/rpc` proxy (method allowlist) and the public WebSocket | Provider rate limits without exposing the provider key to the browser |
+| `app/src/components/{account-panel,trade-box}.tsx` | Actions are disabled until the wallet's account has loaded | A click during loading was rejected with "Still loading" |
+| `app/e2e/ui-smoke.mjs` | `E2E_KEYPAIRS` injects pre-funded dev-wallet keypairs | Dev wallets on devnet need SOL |
+| `deployments/devnet.json` (new) | Program, state, market, mint and faucet addresses; public RPC | Plan §10 deliverable |
+| `docs/devnet.md`, `app/README.md`, `docs/img/ui-devnet.png` (new) | SBPF v3 build and deploy, costs, atomic oracle updates, RPC setup, live addresses | |
+
+Verified:
+- **SBPF v3 code on localnet** (the v1.51 build, same source): setup, static-oracle trades, close and settle, crank, liquidator, and the two-wallet browser test. With a realistic oracle (live Hermes prices posted through the cloned Pyth programs), atomic trades filled from both the script and the UI.
+- **Deploy (devnet):** buffer and program data both byte-compared with the file (sha256 `a23c0f385541d423…`). Cost 14.33 SOL; the 13.0 SOL buffer was refunded.
+- **Setup (devnet):** state, USDC spot market and SOL²-PERP market initialized (peg $3,585.02).
+- **Smoke trade (devnet):** trader A long 0.2779 at $3,602.57 and trader B short 0.2777 at $3,600.26, each in a 1,032-byte transaction carrying its own price update, first attempt.
+- **Keepers (devnet):** the crank posts a price and runs `update_amms` every ~68 s with no errors; the liquidator scans every 30 s with no errors.
+- **UI (devnet), browser test with two pre-funded wallets:** faucet, deposit, long and short $1k at 3x, close and settle. No errors, no 429s.
+
+Failed attempts on the way, with what they cost:
+- **Two CLI deploys (v0, v2)** were rejected at the final step. Their buffers were closed and refunded; fees were ≈ 0.067 SOL.
+- **The v3 attempt through the 3.0.13 CLI** was refused before uploading, at no cost.
+- **Upload on the public RPC:** about 2 h 20 min at ~0.25 tx/s before switching to Helius, which finished in ~8 min with no throttling.
