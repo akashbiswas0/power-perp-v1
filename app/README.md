@@ -25,6 +25,28 @@ yarn build && yarn start -p 3417                  # or: yarn dev -p 3417; app at
 
 `CLUSTER` (`localnet` or `devnet`) picks `../deployments/<cluster>.json` at request time.
 
+## Hosting on Vercel
+
+The app runs on Vercel as the project `sol2-perp`, live at https://sol2-perp.vercel.app: the landing page at `/` and the trading app at `/trade`, on devnet.
+
+- **Project settings:** root directory `app`, Node.js 24.x, and files outside the root directory included, since the app links `../sdk`.
+- **Build:** `app/vercel.json` builds the SDK before installing the app. On Vercel, `next.config.ts` traces files from the repo root, so the linked SDK ships with the server functions.
+- **Deploy:** run `vercel deploy --prod` from the repo root. The CLI ignores `.gitignore`, so `.vercelignore` is a whitelist (`app/`, `sdk/`, `deployments/`): nothing from `keys/` and no `.env` file is ever uploaded.
+- **Price history:** on serverless, the history starts when a function instance starts. The chart says "Since …" until it holds 24 hours.
+
+Production environment variables:
+
+| Name | Value |
+|---|---|
+| `CLUSTER` | `devnet` |
+| `DEPLOYMENT_JSON` | The contents of `deployments/devnet.json` (public addresses) |
+| `RPC_URL` | `https://api.devnet.solana.com`. Browsers use it directly, which also turns the `/api/rpc` proxy off. |
+| `SERVER_RPC_URL` | The provider RPC for the server routes (sensitive) |
+| `PYTH_API_KEY` | The Hermes key (sensitive) |
+| `FAUCET_SECRET_KEY` | The faucet keypair's JSON array (sensitive) |
+| `PUBLIC_DEPLOYMENT` | `1`. It turns on rate limits for `/api/faucet` and `/api/price`, a faucet balance cap, and price posts only for wallets with an account. |
+| `APP_DATA_DIR` | `/tmp/sol2`, the history sampler's scratch file |
+
 ## How it works
 
 - **Browser:** the local Drift SDK (`link:../sdk`) with a polling `DriftClient` per connected wallet.
