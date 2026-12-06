@@ -14,7 +14,7 @@ import {
   FAUCET_USDC,
   SetupError,
   getCluster,
-  getRpcUrl,
+  getServerRpcUrl,
   loadDeployment,
   loadFaucetKeypair,
 } from "@/lib/server/env";
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     const cluster = getCluster();
     const deployment = loadDeployment(cluster);
     const faucet = loadFaucetKeypair();
-    const connection = new Connection(getRpcUrl(cluster, deployment), "confirmed");
+    const connection = new Connection(getServerRpcUrl(cluster, deployment), "confirmed");
     const mint = new PublicKey(deployment.usdcMint);
 
     if (cluster === "localnet" && (await connection.getBalance(owner)) < 0.5 * LAMPORTS_PER_SOL) {
