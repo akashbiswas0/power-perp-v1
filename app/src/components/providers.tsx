@@ -10,6 +10,7 @@ import { SolflareWalletAdapter } from "@solana/wallet-adapter-solflare";
 import { useMemo, type ReactNode } from "react";
 import { DevWalletAdapter } from "@/lib/dev-wallet";
 import { DriftProvider } from "@/lib/drift/provider";
+import { browserEndpoints } from "@/lib/rpc";
 import type { AppConfig } from "@/lib/types";
 
 export function Providers({ config, children }: { config: AppConfig; children: ReactNode }) {
@@ -24,9 +25,10 @@ export function Providers({ config, children }: { config: AppConfig; children: R
     ],
     [config.devWallet],
   );
+  const { http, ws } = useMemo(() => browserEndpoints(config), [config]);
 
   return (
-    <ConnectionProvider endpoint={config.rpcUrl} config={{ commitment: "confirmed" }}>
+    <ConnectionProvider endpoint={http} config={{ commitment: "confirmed", wsEndpoint: ws }}>
       <WalletProvider wallets={wallets} autoConnect>
         <WalletModalProvider>
           <DriftProvider config={config}>{children}</DriftProvider>
