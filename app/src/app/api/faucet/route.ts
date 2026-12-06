@@ -3,7 +3,7 @@ import {
   createTransferCheckedInstruction,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
-import { clientIp, rateLimit } from "@/lib/server/rate-limit";
+import { clientIp, rateLimit, undoRateLimit } from "@/lib/server/rate-limit";
 import {
   Connection,
   LAMPORTS_PER_SOL,
@@ -40,8 +40,9 @@ export async function POST(request: Request) {
     return Response.json({ error: "Send { owner: <wallet address> }." }, { status: 400 });
   }
 
+  const ipKey = `faucet:${clientIp(request)}`;
   if (publicDeployment()) {
-    const wait = rateLimit(`faucet:${clientIp(request)}`, 3, 10 * 60_000);
+    const wait = rateLimit(ipKey, 3, 10 * 60_000);
     if (wait > 0) {
       return Response.json(
         { error: `Faucet limit reached. Try again in ${Math.ceil(wait / 60_000)} min.` },
@@ -59,6 +60,10 @@ export async function POST(request: Request) {
     );
   }
   lastRequest.set(key, Date.now());
+  if (lastRequest.size > 1_000) {
+    // forget wallets whose cooldown is over, so the map doesn't grow without bound
+    for (const [k, t] of lastRequest) if (Date.now() - t >= COOLDOWN_MS) lastRequest.delete(k);
+  }
 
   try {
     const cluster = getCluster();
@@ -79,6 +84,7 @@ export async function POST(request: Request) {
       const held = await connection.getTokenAccountBalance(destination).catch(() => null);
       if (held && Number(held.value.amount) >= FAUCET_USDC * 10 ** USDC_DECIMALS) {
         lastRequest.delete(key);
+        undoRateLimit(ipKey);
         return Response.json(
           { error: `This wallet already has ${FAUCET_USDC.toLocaleString("en-US")}+ test USDC.` },
           { status: 429 },
@@ -102,6 +108,7 @@ export async function POST(request: Request) {
     return Response.json({ signature, amount: FAUCET_USDC });
   } catch (e) {
     lastRequest.delete(key);
+    if (publicDeployment()) undoRateLimit(ipKey);
     const message = e instanceof Error ? e.message : String(e);
     console.error("[faucet]", e);
     return Response.json(

@@ -22,6 +22,11 @@ export function rateLimit(key: string, limit: number, windowMs: number): number 
   return 0;
 }
 
+/** Gives back the latest hit for `key` (e.g. the request failed, so it shouldn't count). */
+export function undoRateLimit(key: string): void {
+  hits.get(key)?.pop();
+}
+
 /** The visitor's address as the host's proxy reports it (Vercel sets x-forwarded-for). */
 export function clientIp(request: Request): string {
   return (
