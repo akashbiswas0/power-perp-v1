@@ -3,7 +3,10 @@ export type Cluster = "localnet" | "devnet";
 /** What the server tells the browser at request time (from env + deployments/<cluster>.json). */
 export type AppConfig = {
   cluster: Cluster;
+  /** JSON-RPC endpoint for the browser; may be relative ("/api/rpc", the server's proxy). */
   rpcUrl: string;
+  /** WebSocket endpoint for subscriptions, when it isn't derivable from rpcUrl. */
+  wsUrl?: string;
   programId: string;
   usdcMint: string;
   marketIndex: number;
