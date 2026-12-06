@@ -44,19 +44,23 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "invalid JSON-RPC body" }, { status: 400 });
   }
-  const blocked = calls.find((c) => typeof c?.method !== "string" || !ALLOWED.has(c.method));
-  if (calls.length === 0 || calls.length > 100 || blocked) {
-    return Response.json(
-      { error: `method not allowed: ${String(blocked?.method ?? "batch size")}` },
-      { status: 403 },
-    );
+  // findIndex, not find: find() returns the offending entry itself, and a null entry is falsy
+  const blockedAt = calls.findIndex((c) => typeof c?.method !== "string" || !ALLOWED.has(c.method));
+  if (calls.length === 0 || calls.length > 100 || blockedAt !== -1) {
+    const reason = blockedAt === -1 ? "batch size" : String(calls[blockedAt]?.method ?? "invalid call");
+    return Response.json({ error: `method not allowed: ${reason}` }, { status: 403 });
   }
   const cluster = getCluster();
-  const upstream = await fetch(getServerRpcUrl(cluster, loadDeployment(cluster)), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body,
-  });
+  let upstream: Response;
+  try {
+    upstream = await fetch(getServerRpcUrl(cluster, loadDeployment(cluster)), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+  } catch {
+    return Response.json({ error: "upstream RPC unreachable" }, { status: 502 });
+  }
   return new Response(upstream.body, {
     status: upstream.status,
     headers: { "content-type": "application/json" },
