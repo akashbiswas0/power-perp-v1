@@ -22,8 +22,8 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
 const tone = (v: number) => (v > 0 ? "text-emerald-400" : v < 0 ? "text-red-400" : undefined);
 
 export function PositionPanel() {
-  const { client, user, config, wallet, hasAccount, pending, close } = useDrift();
-  const view = client ? marketView(client, config.marketIndex) : null;
+  const { client, user, config, wallet, hasAccount, pending, close, nowSec } = useDrift();
+  const view = client ? marketView(client, config.marketIndex, nowSec) : null;
   const pos = user && view ? positionView(user, config.marketIndex, view.index) : null;
   const busy = pending === "close";
 
