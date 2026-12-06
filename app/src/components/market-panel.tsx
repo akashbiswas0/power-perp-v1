@@ -9,7 +9,9 @@ import { useDrift } from "@/lib/drift/provider";
 import { marketView } from "@/lib/drift/views";
 
 /** Max oracle age for immediate AMM fills, set by scripts/devnet-setup.ts. */
-const ORACLE_FRESH_SLOTS = 30;
+// Keepers post a fresh on-chain price about once a minute (~150 slots), and every order carries its
+// own fresh price, so a minute-old on-chain index is normal. Warn only after two missed posts.
+const ORACLE_FRESH_SLOTS = 300;
 
 function Stat({ label, value, detail }: { label: string; value: ReactNode; detail?: ReactNode }) {
   return (
