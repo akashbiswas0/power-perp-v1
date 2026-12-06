@@ -25,8 +25,8 @@ const countdown = (sec: number) =>
   `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 
 export function MarketPanel() {
-  const { client, user, config, slot } = useDrift();
-  const view = client ? marketView(client, config.marketIndex) : null;
+  const { client, config, slot, nowSec } = useDrift();
+  const view = client ? marketView(client, config.marketIndex, nowSec) : null;
 
   if (!view) {
     return (
