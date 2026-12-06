@@ -4,13 +4,15 @@
 //
 //   UI_URL=http://127.0.0.1:3417 SHOTS_DIR=/tmp/shots node e2e/ui-smoke.mjs
 // Needs the app running with the dev wallet enabled (CLUSTER=localnet, or DEV_WALLET=1).
-import { mkdirSync } from "node:fs";
+// On devnet, wallets need devnet SOL: E2E_KEYPAIRS=a.json,b.json injects funded keypairs.
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
 const BASE = process.env.UI_URL ?? "http://127.0.0.1:3417";
 const OUT = process.env.SHOTS_DIR ?? path.join(import.meta.dirname, "screenshots");
 const DEPOSIT = process.env.E2E_DEPOSIT ?? "333.33";
+const KEYPAIRS = (process.env.E2E_KEYPAIRS ?? "").split(",").filter(Boolean);
 const SIZE = process.env.E2E_SIZE ?? "1000";
 mkdirSync(OUT, { recursive: true });
 
@@ -27,8 +29,13 @@ async function failIfErrorToast(page) {
   if (await err.count()) throw new Error(`error toast: ${(await err.innerText()).replace(/\s+/g, " ")}`);
 }
 
-async function openTrader(browser, name, viewport) {
+async function openTrader(browser, name, viewport, keypairPath) {
   const context = await browser.newContext({ viewport });
+  if (keypairPath) {
+    // the dev wallet keeps its secret key (JSON byte array) under this localStorage key
+    const secret = readFileSync(keypairPath, "utf8").trim();
+    await context.addInitScript((s) => window.localStorage.setItem("sol2-perp:dev-wallet", s), secret);
+  }
   const page = await context.newPage();
   page.on("console", (m) => m.type() === "error" && log(`[${name} console] ${m.text().slice(0, 200)}`));
   page.on("pageerror", (e) => log(`[${name} pageerror] ${e.message.slice(0, 200)}`));
@@ -69,12 +76,12 @@ async function positionSummary(page) {
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
-  const a = await openTrader(browser, "A", { width: 1280, height: 1000 });
+  const a = await openTrader(browser, "A", { width: 1280, height: 1000 }, KEYPAIRS[0]);
   await a.page.screenshot({ path: path.join(OUT, "01-connected.png"), fullPage: true });
   await fundAndTrade(a.page, "A", "long");
   log(`A position: ${await positionSummary(a.page)}`);
 
-  const b = await openTrader(browser, "B", { width: 1280, height: 1000 });
+  const b = await openTrader(browser, "B", { width: 1280, height: 1000 }, KEYPAIRS[1]);
   await fundAndTrade(b.page, "B", "short");
   log(`B position: ${await positionSummary(b.page)}`);
 
