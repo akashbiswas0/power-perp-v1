@@ -25,7 +25,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function TradeBox() {
-  const { client, user, config, wallet, hasAccount, pending, trade, nowSec } = useDrift();
+  const { client, user, config, wallet, hasAccount, pending, trade, nowSec, status } = useDrift();
+  const loading = Boolean(wallet) && (status !== "ready" || hasAccount === null);
   const { setVisible } = useWalletModal();
   const [side, setSide] = useState<"long" | "short">("long");
   const [sizeText, setSizeText] = useState("");
@@ -194,7 +195,7 @@ export function TradeBox() {
             type="submit"
             size="lg"
             className="h-10 w-full"
-            disabled={Boolean(wallet) && !canSubmit}
+            disabled={Boolean(wallet) && (!canSubmit || loading)}
             aria-busy={busy || undefined}
             aria-describedby={blocker ? "trade-blocker" : undefined}
           >
@@ -203,6 +204,8 @@ export function TradeBox() {
                 <Loader2Icon className="animate-spin" aria-hidden="true" />
                 Placing order…
               </>
+            ) : loading ? (
+              "Loading your account…"
             ) : !wallet ? (
               "Connect wallet"
             ) : preview && preview.contracts > 0 ? (
