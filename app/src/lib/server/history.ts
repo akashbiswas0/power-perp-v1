@@ -73,7 +73,8 @@ class HistorySampler {
       const market = this.client.getPerpMarketAccount(0);
       const oracle = this.client.getOracleDataForPerpMarket(0);
       if (!market || !oracle) return;
-      const [bid, ask] = calculateBidAskPrice(market.amm, this.client.getMMOracleDataForPerpMarket(0));
+      // On-chain AMM quotes (withUpdate = false), the same as the UI's mark.
+      const [bid, ask] = calculateBidAskPrice(market.amm, this.client.getMMOracleDataForPerpMarket(0), false);
       const scale = PRICE_PRECISION.toNumber();
       this.points.push({
         t: Date.now(),
