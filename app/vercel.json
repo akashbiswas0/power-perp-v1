@@ -1,0 +1,5 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "cd ../sdk && yarn install --frozen-lockfile && yarn build && cd ../app && yarn install --frozen-lockfile"
+}

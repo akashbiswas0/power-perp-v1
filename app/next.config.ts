@@ -1,10 +1,16 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 
+// On Vercel the app builds from app/ but loads the linked SDK from ../sdk at runtime
+// (serverExternalPackages), so tracing must start at the repo root to ship those files. Locally the
+// root stays app/: from the repo root, dev mode would watch target/ and the local validator ledger.
+const root = process.env.VERCEL ? path.join(process.cwd(), "..") : path.join(process.cwd());
+
 const nextConfig: NextConfig = {
   // NEXT_DIST_DIR builds a second copy (e.g. a preview on another port) without touching the
   // .next folder a running server is using.
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  ...(process.env.VERCEL ? { outputFileTracingRoot: root } : {}),
   cacheComponents: true,
   partialPrefetching: true,
   // Route handlers load the Drift SDK with Node's require instead of bundling it, the same way
@@ -14,7 +20,7 @@ const nextConfig: NextConfig = {
   turbopack: {
     // Pin the root to app/: auto-detection picks the repo root (Drift's yarn.lock), and dev mode
     // would then watch target/ and the local validator ledger.
-    root: path.join(process.cwd()),
+    root,
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
