@@ -195,7 +195,7 @@ export function TradeBox() {
             type="submit"
             size="lg"
             className="h-10 w-full"
-            disabled={Boolean(wallet) && (!canSubmit || loading)}
+            disabled={Boolean(wallet) && (!canSubmit || loading || pending !== null)}
             aria-busy={busy || undefined}
             aria-describedby={blocker ? "trade-blocker" : undefined}
           >

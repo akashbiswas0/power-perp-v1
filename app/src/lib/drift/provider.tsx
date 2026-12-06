@@ -118,6 +118,9 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
   const [tick, setTick] = useState(0);
   const [balanceState, setBalanceState] = useState<({ wallet: string } & Balances) | null>(null);
   const [pending, setPending] = useState<ActionKind | null>(null);
+  // One action at a time: buttons only disable their own kind, and every action's finally clears
+  // `pending`, so without this a second action could re-enable the first and allow double submits.
+  const pendingRef = useRef<ActionKind | null>(null);
   const [slot, setSlot] = useState<number | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
@@ -286,6 +289,14 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
       text: { pending: string; success: string },
       action: () => Promise<string>,
     ): Promise<boolean> => {
+      if (pendingRef.current) {
+        toast.info("One transaction at a time", {
+          description: "Finish or cancel the one in your wallet first.",
+          duration: 4_000,
+        });
+        return false;
+      }
+      pendingRef.current = kind;
       setPending(kind);
       const id = toast.loading(text.pending);
       try {
@@ -320,6 +331,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
         void refreshState();
         return false;
       } finally {
+        pendingRef.current = null;
         setPending(null);
       }
     },

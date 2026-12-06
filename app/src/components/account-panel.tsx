@@ -18,6 +18,8 @@ type AmountFormProps = {
   action: "Deposit" | "Withdraw";
   /** false until this wallet's Drift account has loaded */
   ready: boolean;
+  /** another action is in flight (one transaction at a time) */
+  locked: boolean;
   max: number | null;
   maxLabel: string;
   busy: boolean;
@@ -25,7 +27,10 @@ type AmountFormProps = {
   onSubmit: (amount: BN) => Promise<boolean>;
 };
 
-function AmountForm({ action, ready, max, maxLabel, busy, note, onSubmit }: AmountFormProps) {
+// Above 2^53 base units BN.toNumber() throws; no real balance is anywhere near that (about 9 billion USDC).
+const MAX_AMOUNT = new BN(Number.MAX_SAFE_INTEGER.toString());
+
+function AmountForm({ action, ready, locked, max, maxLabel, busy, note, onSubmit }: AmountFormProps) {
   const id = useId();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +39,7 @@ function AmountForm({ action, ready, max, maxLabel, busy, note, onSubmit }: Amou
     e.preventDefault();
     const amount = parseUnits(text, 6);
     if (!amount || amount.isZero()) return setError("Enter an amount above 0, e.g. 1000.");
+    if (amount.gt(MAX_AMOUNT)) return setError("That amount is too large.");
     if (max !== null && amount.toNumber() / 1e6 > max + 1e-6) {
       return setError(`That's more than ${maxLabel.toLowerCase()} (${max.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC).`);
     }
@@ -92,7 +98,7 @@ function AmountForm({ action, ready, max, maxLabel, busy, note, onSubmit }: Amou
           </p>
         ) : null}
       </div>
-      <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || !ready} aria-busy={busy || undefined}>
+      <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || locked || !ready} aria-busy={busy || undefined}>
         {busy ? (
           <>
             <Loader2Icon className="animate-spin" aria-hidden="true" />
@@ -174,7 +180,7 @@ export function AccountPanel() {
               </p>
             )}
 
-            <Button variant="secondary" className="h-10 w-full" onClick={() => void faucet()} disabled={pending === "faucet" || !ready} aria-busy={pending === "faucet" || undefined}>
+            <Button variant="secondary" className="h-10 w-full" onClick={() => void faucet()} disabled={pending !== null || !ready} aria-busy={pending === "faucet" || undefined}>
               {pending === "faucet" ? (
                 <Loader2Icon className="animate-spin" aria-hidden="true" />
               ) : (
@@ -196,6 +202,7 @@ export function AccountPanel() {
                   max={balances.usdc}
                   maxLabel="Wallet balance"
                   ready={ready}
+                  locked={pending !== null}
                   busy={pending === "deposit"}
                   note={
                     hasAccount === false
@@ -211,6 +218,7 @@ export function AccountPanel() {
                   max={account ? account.maxWithdraw : null}
                   maxLabel="Withdrawable"
                   ready={ready}
+                  locked={pending !== null}
                   busy={pending === "withdraw"}
                   note={
                     account && account.unsettledPnl !== 0

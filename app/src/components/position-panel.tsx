@@ -92,7 +92,7 @@ export function PositionPanel() {
             <Num value={pos.liqPrice} type="token_price" context="detailed" />
           </Field>
         </dl>
-        <Button variant="outline" className="h-10 w-full sm:w-auto" onClick={() => void close()} disabled={busy} aria-busy={busy || undefined}>
+        <Button variant="outline" className="h-10 w-full sm:w-auto" onClick={() => void close()} disabled={pending !== null} aria-busy={busy || undefined}>
           {busy ? (
             <>
               <Loader2Icon className="animate-spin" aria-hidden="true" />
