@@ -1,0 +1,17 @@
+# What a CLI deploy (vercel, run from the repo root) uploads. The CLI ignores .gitignore, so this is a
+# whitelist: the app, the SDK it links, and the public deployment addresses. Never keys/, .env files,
+# build output or the local validator ledger. Secrets reach Vercel only as encrypted environment variables.
+/*
+!/app
+!/sdk
+!/deployments
+/app/node_modules
+/app/.next
+/app/.next-preview
+/app/.data
+/app/.data-preview
+/app/.env*
+!/app/.env.example
+/app/e2e/screenshots
+/sdk/node_modules
+/sdk/lib

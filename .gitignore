@@ -23,3 +23,6 @@ vendor
 
 # power-perp: per-machine local deployment (mint keypair lives in keys/)
 deployments/localnet.json
+
+# Vercel CLI project link (per machine)
+.vercel
