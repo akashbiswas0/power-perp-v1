@@ -49,11 +49,13 @@ import { join } from 'path';
 
 // ---- cluster / keys --------------------------------------------------------------------
 const CLUSTER = process.env.CLUSTER ?? 'devnet';
-const RPC_URL =
-	process.env.RPC_URL ??
-	(CLUSTER === 'localnet'
+const PUBLIC_RPC_URL =
+	CLUSTER === 'localnet'
 		? 'http://127.0.0.1:8899'
-		: 'https://api.devnet.solana.com');
+		: 'https://api.devnet.solana.com';
+// RPC_URL may carry a provider API key (e.g. Helius): use it, but never print or record it.
+const RPC_URL = process.env.RPC_URL ?? PUBLIC_RPC_URL;
+const redactUrl = (url: string) => url.replace(/(api[-_]?key=)[^&]+/i, '$1<hidden>');
 const ROOT = join(__dirname, '..');
 const KEYS = join(ROOT, 'keys');
 
@@ -117,7 +119,7 @@ async function main() {
 	const connection = new Connection(RPC_URL, 'confirmed');
 	const adminKeypair = loadOrCreateKeypair('admin.json');
 	const programId = new PublicKey(DRIFT_PROGRAM_ID);
-	console.log(`cluster ${CLUSTER} @ ${RPC_URL}`);
+	console.log(`cluster ${CLUSTER} @ ${redactUrl(RPC_URL)}`);
 	console.log(
 		`program ${programId.toBase58()} | admin ${adminKeypair.publicKey.toBase58()}`
 	);
@@ -315,7 +317,7 @@ async function main() {
 	// 6. deployments/<cluster>.json
 	const deployment = {
 		cluster: CLUSTER,
-		rpcUrl: RPC_URL,
+		rpcUrl: PUBLIC_RPC_URL, // committed file: never the keyed RPC_URL
 		programId: programId.toBase58(),
 		admin: adminKeypair.publicKey.toBase58(),
 		usdcMint: usdcMint.toBase58(),
