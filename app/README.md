@@ -31,7 +31,7 @@ yarn build && yarn start -p 3417                  # or: yarn dev -p 3417
 - **Wallets:** Phantom and Solflare through the wallet adapter. On localnet (or with `DEV_WALLET=1`) there is also a test-only *Dev wallet*: a keypair kept in localStorage.
 - **Server routes** (Node; only `keys/faucet.json` and `PYTH_API_KEY` live here):
   - `POST /api/faucet` sends 10,000 mock USDC from the faucet treasury that `scripts/devnet-setup.ts` funds, plus 2 SOL on localnet. One request per wallet every 30 s.
-  - `POST /api/price` posts the latest Hermes SOL/USD update to the oracle before a trade. It needs `PYTH_API_KEY`.
+  - `POST /api/price { payer }` posts and verifies the latest Hermes SOL/USD VAA (paid by the faucet key) and returns a Pyth `updatePriceFeed` instruction with the trader as its only signer. The browser puts it in front of the order in **one transaction**. Drift's AMM fills at once only if the oracle was posted in the order's slot (`Order::is_low_risk_for_amm`). If a newer price lands first, the order reverts and the UI retries once. It needs `PYTH_API_KEY`.
   - `GET /api/history` returns index and mark samples taken every 10 s and kept for 24 h in `.data/`.
 
 ## Check it
