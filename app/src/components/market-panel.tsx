@@ -26,7 +26,7 @@ const countdown = (sec: number) =>
 
 export function MarketPanel() {
   const { client, user, config, slot } = useDrift();
-  const view = client ? marketView(client, config.marketIndex, user) : null;
+  const view = client ? marketView(client, config.marketIndex) : null;
 
   if (!view) {
     return (
