@@ -88,11 +88,12 @@ yarn build && yarn start -p 3417                       # landing page http://loc
 - [Research notes](docs/research-notes.md): power perps and fair funding
 - [Oracle guard rails](docs/oracle-guardrails.md): how the program's oracle checks behave on a squared index
 - [Devnet runbook](docs/devnet.md): build, deploy, market parameters, keepers
+- [End-to-end run](docs/e2e.md): Phase 6 on devnet: fills, funding, PnL vs SOL² math, screenshots, deviations
 - [CHANGES.md](CHANGES.md): every change, phase by phase
 
 ## Status
 
-Phases 0–5 are done: squared oracle, SDK, tests, devnet deployment with keepers, and the trading UI. Next is an end-to-end run on devnet across several funding periods.
+Phases 0–6 are done: squared oracle, SDK, tests, devnet deployment with keepers, the trading UI, and an end-to-end run on devnet through two funding updates ([results](docs/e2e.md)). In that run, the index and PnL matched SOL² math to the cent. Funding barely reflected demand, because the AMM re-pegs the mark to the index every minute and the mark TWAP is sampled only at fills and funding updates. Those are the next things to work on, along with hosting the keepers.
 
 ## License
 
