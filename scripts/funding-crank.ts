@@ -101,8 +101,10 @@ async function main() {
 
 			const market = drift.getPerpMarketAccount(MARKET_INDEX);
 			const slot = await connection.getSlot();
+			// The RPC can throw "Block not available" for the newest slot (a server next to it asks
+			// too soon): fall back to the server clock rather than skip the funding check.
 			const now =
-				(await connection.getBlockTime(slot)) ?? Math.floor(Date.now() / 1000);
+				(await connection.getBlockTime(slot).catch(() => null)) ?? Math.floor(Date.now() / 1000);
 			const wait = secondsUntilFunding(
 				now,
 				market.amm.lastFundingRateTs.toNumber(),
