@@ -16,6 +16,8 @@ import { accountView } from "@/lib/drift/views";
 
 type AmountFormProps = {
   action: "Deposit" | "Withdraw";
+  /** false until this wallet's Drift account has loaded */
+  ready: boolean;
   max: number | null;
   maxLabel: string;
   busy: boolean;
@@ -23,7 +25,7 @@ type AmountFormProps = {
   onSubmit: (amount: BN) => Promise<boolean>;
 };
 
-function AmountForm({ action, max, maxLabel, busy, note, onSubmit }: AmountFormProps) {
+function AmountForm({ action, ready, max, maxLabel, busy, note, onSubmit }: AmountFormProps) {
   const id = useId();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -90,12 +92,14 @@ function AmountForm({ action, max, maxLabel, busy, note, onSubmit }: AmountFormP
           </p>
         ) : null}
       </div>
-      <Button type="submit" size="lg" className="h-10 w-full" disabled={busy} aria-busy={busy || undefined}>
+      <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || !ready} aria-busy={busy || undefined}>
         {busy ? (
           <>
             <Loader2Icon className="animate-spin" aria-hidden="true" />
             {action === "Deposit" ? "Depositing…" : "Withdrawing…"}
           </>
+        ) : !ready ? (
+          "Loading your account…"
         ) : (
           `${action} USDC`
         )}
@@ -105,7 +109,9 @@ function AmountForm({ action, max, maxLabel, busy, note, onSubmit }: AmountFormP
 }
 
 export function AccountPanel() {
-  const { wallet, user, hasAccount, balances, pending, faucet, deposit, withdraw, config } = useDrift();
+  const { wallet, user, hasAccount, balances, pending, faucet, deposit, withdraw, config, status } = useDrift();
+  // Actions wait until this wallet's client has loaded its account (it takes a moment on devnet).
+  const ready = status === "ready" && hasAccount !== null;
   const account = user ? accountView(user) : null;
 
   return (
@@ -168,7 +174,7 @@ export function AccountPanel() {
               </p>
             )}
 
-            <Button variant="secondary" className="h-10 w-full" onClick={() => void faucet()} disabled={pending === "faucet"} aria-busy={pending === "faucet" || undefined}>
+            <Button variant="secondary" className="h-10 w-full" onClick={() => void faucet()} disabled={pending === "faucet" || !ready} aria-busy={pending === "faucet" || undefined}>
               {pending === "faucet" ? (
                 <Loader2Icon className="animate-spin" aria-hidden="true" />
               ) : (
@@ -189,6 +195,7 @@ export function AccountPanel() {
                   action="Deposit"
                   max={balances.usdc}
                   maxLabel="Wallet balance"
+                  ready={ready}
                   busy={pending === "deposit"}
                   note={
                     hasAccount === false
@@ -203,6 +210,7 @@ export function AccountPanel() {
                   action="Withdraw"
                   max={account ? account.maxWithdraw : null}
                   maxLabel="Withdrawable"
+                  ready={ready}
                   busy={pending === "withdraw"}
                   note={
                     account && account.unsettledPnl !== 0
