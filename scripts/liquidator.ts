@@ -17,6 +17,7 @@ import {
 	QUOTE_PRECISION,
 	User,
 	Wallet,
+	getUserAccountPublicKeySync,
 } from '@drift-labs/sdk';
 import { Connection } from '@solana/web3.js';
 import { getOrCreateAssociatedTokenAccount, mintTo } from '@solana/spl-token';
@@ -52,14 +53,20 @@ async function main() {
 		opts: { commitment: 'confirmed', preflightCommitment: 'confirmed' },
 		perpMarketIndexes: [MARKET_INDEX],
 		spotMarketIndexes: [0],
-		oracleInfos: [{ publicKey: oracle, source: OracleSource.PYTH_PULL_SQUARED }],
+		oracleInfos: [
+			{ publicKey: oracle, source: OracleSource.PYTH_PULL_SQUARED },
+		],
 		accountSubscription: { type: 'polling', accountLoader: loader },
 		txVersion: 'legacy',
 	});
 	await drift.subscribe();
 
 	// liquidator's own Drift account with collateral
-	const liquidatorUserPk = await drift.getUserAccountPublicKey();
+	const liquidatorUserPk = getUserAccountPublicKeySync(
+		new PublicKey(deployment.programId),
+		liquidatorKeypair.publicKey,
+		0
+	);
 	if (!(await connection.getAccountInfo(liquidatorUserPk))) {
 		const ata = await getOrCreateAssociatedTokenAccount(
 			connection,
@@ -69,10 +76,19 @@ async function main() {
 		);
 		const amount = new BN(DEPOSIT_USDC).mul(QUOTE_PRECISION);
 		if (new BN(ata.amount.toString()).lt(amount)) {
-			await mintTo(connection, adminKeypair, usdcMint, ata.address, adminKeypair, BigInt(amount.toString()));
+			await mintTo(
+				connection,
+				adminKeypair,
+				usdcMint,
+				ata.address,
+				adminKeypair,
+				BigInt(amount.toString())
+			);
 		}
 		await drift.initializeUserAccountAndDepositCollateral(amount, ata.address);
-		console.log(`liquidator Drift account ${liquidatorUserPk.toBase58()} funded with ${DEPOSIT_USDC} USDC`);
+		console.log(
+			`liquidator Drift account ${liquidatorUserPk.toBase58()} funded with ${DEPOSIT_USDC} USDC`
+		);
 	}
 	await drift.addUser(0);
 
@@ -103,7 +119,9 @@ async function main() {
 						MARKET_INDEX,
 						position.baseAssetAmount.abs()
 					);
-					console.log(`${stamp} liquidated ${publicKey.toBase58()} (base ${position.baseAssetAmount.toString()}): ${sig}`);
+					console.log(
+						`${stamp} liquidated ${publicKey.toBase58()} (base ${position.baseAssetAmount.toString()}): ${sig}`
+					);
 				}
 				await user.unsubscribe();
 			}
