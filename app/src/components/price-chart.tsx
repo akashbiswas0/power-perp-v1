@@ -29,7 +29,7 @@ function useHistory() {
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/history", { cache: "no-store" });
+      const res = await fetch("/api/history?points=1200", { cache: "no-store" });
       const body = (await res.json()) as { points?: HistoryPoint[]; error?: string };
       if (!res.ok || !body.points) throw new Error(body.error ?? `HTTP ${res.status}`);
       setPoints(body.points);
