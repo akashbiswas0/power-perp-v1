@@ -8,8 +8,8 @@ const sans = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "SOL² Perp · Devnet",
-  description: "A SOL² power perpetual on a Drift v2 fork: index = (SOL/USD)².",
+  title: "SOL² Perp",
+  description: "A SOL² power perpetual test market on a Drift v2 fork: index = (SOL/USD)².",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
