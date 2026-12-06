@@ -208,3 +208,31 @@ Failed attempts on the way, with what they cost:
 - **Two CLI deploys (v0, v2)** were rejected at the final step. Their buffers were closed and refunded; fees were ≈ 0.067 SOL.
 - **The v3 attempt through the 3.0.13 CLI** was refused before uploading, at no cost.
 - **Upload on the public RPC:** about 2 h 20 min at ~0.25 tx/s before switching to Helius, which finished in ~8 min with no throttling.
+
+## Repository cleanup
+
+Removed files that only served the upstream project's own repository. Nothing in the program, SDK, tests, scripts or app uses them.
+
+| Removed | What it was |
+|---|---|
+| `bug-bounty/`, `SECURITY.md`, `AUDIT.md` | Upstream's bug bounty, security policy and audit list |
+| `CHANGELOG.md` | Upstream's release changelog |
+| `.github/`, `codecov.yml`, `.coderabbit.yaml`, `.cargo/audit.toml` | Upstream's CI workflows, coverage, code-review bot and dependency-audit settings |
+| `.devcontainer/`, `.husky/` | Dev container and commit hooks |
+| `.verified-build.json`, `deploy-scripts/` | Verified-build metadata and the old deploy scripts. This project builds with `scripts/build-program.sh` and deploys with `scripts/deploy-program.ts` |
+| `cli/` | Upstream's admin CLI |
+| `.gitmodules` | A submodule entry for a folder that isn't in the repo (`serum_dex` comes from Cargo) |
+| `bun.lock`, `sdk/bun.lock` | Lockfiles for bun; this project uses yarn |
+| `typedoc.json`, `sdk/get_events.ts` | Docs-site config and an unused SDK script |
+
+`package.json`: removed the `prepare` (commit hooks) and `generate-docs` scripts, and the `cli` paths from `prettify`.
+
+Kept:
+- `programs/*`: the program depends on five of them, and the SDK uses `token_faucet`.
+- `deps/configs`: test accounts loaded through `Anchor.toml`.
+- The protocol's own test suite in `tests/` and its runners in `test-scripts/`.
+- The lint and format configs, and `LICENSE`.
+
+`test-scripts/run-power-perp-tests.sh` also gets a fix for a Phase 4 regression. The SBPF v3 build needs `ahash` 0.8.11, which the pinned Solana 1.16 toolchain this runner builds with can't compile: it uses `BuildHasher::hash_one`. The runner now builds its test binary with `ahash` 0.8.6, then restores `Cargo.lock` exactly, even if the build fails.
+
+Verified after the cleanup: `test-scripts/run-power-perp-tests.sh` in full: a fresh build of every program in the workspace, then the 5 SOL² bankrun tests, all passing, with `Cargo.lock` byte-identical afterwards. The Rust workspace still resolves (7 members) and the app lints clean.
