@@ -32,6 +32,7 @@ async function openTrader(browser, name, viewport) {
   const page = await context.newPage();
   page.on("console", (m) => m.type() === "error" && log(`[${name} console] ${m.text().slice(0, 200)}`));
   page.on("pageerror", (e) => log(`[${name} pageerror] ${e.message.slice(0, 200)}`));
+  page.on("response", (r) => r.status() >= 400 && log(`[${name} http ${r.status()}] ${r.url()}`));
   await page.goto(BASE);
   await page.getByRole("heading", { name: "Trade SOL²" }).waitFor({ timeout: 60_000 });
   await page.getByRole("button", { name: /select wallet/i }).click();
