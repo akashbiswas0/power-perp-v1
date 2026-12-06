@@ -1,108 +1,97 @@
-<div align="center">
-  <img height="120x" src="https://uploads-ssl.webflow.com/611580035ad59b20437eb024/616f97a42f5637c4517d0193_Logo%20(1)%20(1).png" />
+# SOL² Power Perp
 
-  <h1 style="margin-top:20px;">Drift Protocol v2</h1>
+A perpetual future on SOL², the square of the SOL/USD price, live on Solana devnet.
 
-  <p>
-    <a href="https://velocity-exchange.github.io/v2-teacher/"><img alt="Docs" src="https://img.shields.io/badge/docs-tutorials-blueviolet" /></a>
-    <a href="https://discord.com/channels/849494028176588802/878700556904980500"><img alt="Discord Chat" src="https://img.shields.io/discord/889577356681945098?color=blueviolet" /></a>
-    <a href="https://opensource.org/licenses/Apache-2.0"><img alt="License" src="https://img.shields.io/github/license/project-serum/anchor?color=blueviolet" /></a>
-  </p>
-</div>
+A long position gains about twice SOL's move on small moves, and more on large rallies: SOL +10% means SOL² +21%, and SOL −10% means SOL² −19%. Longs pay for that convexity through funding, which keeps the mark price anchored to the squared index.
 
-# Drift Protocol v2
+![SOL² Perp trading UI on devnet](docs/img/ui-devnet.png)
 
-This repository provides open source access to Drift V2's Typescript SDK, Solana Programs, and more.
+## How it works
 
-Integrating Drift? [Go here](./sdk/README.md)
+- **Index.** The program reads Pyth's SOL/USD price and squares it on-chain (the `PythPullSquared` oracle source), with confidence 2·p·c.
+- **Fresh prices.** Every trade carries its own Pyth price update in the same transaction, so the order fills against the AMM at once.
+- **Mark.** An AMM pegged to the SOL² index quotes long and short prices.
+- **Funding.** Settled every hour from the mark–index premium: when the mark trades above the index, longs pay shorts. The base protocol also adds a fixed offset of about 7.3% a year, paid by longs.
+- **Margin.** Collateral is mock USDC. Initial margin is 20% (up to 5x leverage) and maintenance margin is 10%.
+- **Keepers.** A funding crank posts prices and updates funding. A liquidator checks every account.
 
-# SDK Guide
+## Repository layout
 
-SDK docs can be found [here](./sdk/README.md)
+| Path | What's there |
+|---|---|
+| `programs/drift` | The on-chain program, with the `PythPullSquared` oracle source and its unit tests |
+| `sdk` | TypeScript SDK, including `PythPullSquaredClient` |
+| `tests/powerPerp.ts` | Bankrun tests: pricing, trades, PnL on the squared index, funding, liquidation |
+| `scripts` | SBPF v3 build and deploy, devnet setup, funding crank, liquidator, smoke trades |
+| `app` | Next.js trading UI: faucet, deposit and withdraw, leveraged longs and shorts, positions, price and payoff charts |
+| `deployments/devnet.json` | Devnet addresses |
+| `docs` | Research notes, implementation plan, oracle guard rails, devnet runbook |
 
-# Example Bot Implementations
+## Devnet deployment
 
-Example bots (makers, liquidators, fillers, etc) can be found [here](https://github.com/velocity-exchange/keeper-bots-v2)
+| | Address |
+|---|---|
+| Program | `7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX` |
+| SOL²-PERP market | `FS4QfWLqW4GN9YgMfLGNUUUq15bG7kpbhUBk4XTu2v98` |
+| State | `vUYT7AjSHxSKCaRh5NpExPCt13qqGiqpmiUzGViRJnD` |
+| Mock USDC mint | `CA7kGeJwHV3hUy7zAVUGWG4gkT8LKBhN5ZXDpNUfvvF6` |
+| Pyth SOL/USD price account | `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` |
 
-# Building Locally
+## Run it
 
-Note: If you are running the build on an Apple computer with an M1 chip, please set the default rust toolchain to `stable-x86_64-apple-darwin`
+Toolchain for the current shell only (global Solana, Anchor and Rust defaults stay untouched):
 
-```bash
-rustup default stable-x86_64-apple-darwin
+```sh
+source scripts/toolchain-env.sh            # Solana 1.16.27, Rust 1.70.0, Anchor 0.29.0, Node 24
+cd sdk && yarn install --frozen-lockfile && yarn build && cd ..   # scripts and app use this local SDK
 ```
 
-## Compiling Programs
+Tests:
 
-```bash
-# build v2
-anchor build
-# install packages
-yarn
-# build sdk
-cd sdk/ && yarn && yarn build && cd ..
+```sh
+scripts/cargo-test.sh                      # program unit tests
+test-scripts/run-power-perp-tests.sh       # SOL² bankrun tests
 ```
 
-## Running Rust Test
+Devnet. The scripts read `PYTH_API_KEY` and `RPC_URL` from `scripts/.env` (see `scripts/.env.example`):
 
-For running cargo tests, you'll need version 1.70. You'll also need Solana CLI version 1.16.27
-
-```bash
-rustup override set 1.70
-cargo test
+```sh
+scripts/build-program.sh                   # SBPF v3 build → target/devnet/drift.so
+cd scripts && yarn install
+CLUSTER=devnet npx tsx deploy-program.ts   # deploy the program (see docs/devnet.md)
+CLUSTER=devnet yarn setup                  # mock USDC, state, SOL²-PERP market
+CLUSTER=devnet yarn smoke:trade            # a long and a short against the AMM
+CLUSTER=devnet yarn crank                  # keep running: funding
+CLUSTER=devnet yarn liquidator             # keep running: liquidations
 ```
 
-## Running Javascript Tests
+Local validator:
 
-```bash
-bash test-scripts/run-anchor-tests.sh
+```sh
+scripts/build-program.sh --local-test
+PROGRAM_SO=target/sbpf-v3/deploy/drift.so scripts/start-localnet.sh --static-price
+cd scripts && CLUSTER=localnet yarn setup && CLUSTER=localnet yarn smoke:trade
 ```
 
-# Development (with devcontainer)
+Trading UI (more in [app/README.md](app/README.md)):
 
-We've provided a devcontainer `Dockerfile` to help you spin up a dev environment with the correct versions of Rust, Solana, and Anchor for program development.
-
-Build the container and tag it `drift-dev`:
-
-```
-cd .devcontainer && docker build -t drift-dev .
+```sh
+cd app && yarn install && cp .env.example .env.local   # set CLUSTER; on devnet also PYTH_API_KEY and SERVER_RPC_URL
+yarn build && yarn start -p 3417                       # http://localhost:3417
 ```
 
-Open a shell to the container:
+## Docs
 
-```
-# Find the container ID first
-docker ps
+- [Implementation plan](docs/implementation-plan.md): the phases and what each one delivers
+- [Research notes](docs/research-notes.md): power perps and fair funding
+- [Oracle guard rails](docs/oracle-guardrails.md): how the program's oracle checks behave on a squared index
+- [Devnet runbook](docs/devnet.md): build, deploy, market parameters, keepers
+- [CHANGES.md](CHANGES.md): every change, phase by phase
 
-# Then exec into it
-docker exec -it <CONTAINER_ID> /bin/bash
-```
+## Status
 
-Alternatively use an extension provided by your IDE to make use of the dev container. For example on vscode/cursor:
+Phases 0–5 are done: squared oracle, SDK, tests, devnet deployment with keepers, and the trading UI. Next is an end-to-end run on devnet across several funding periods.
 
-```
-1. Press Ctrl+Shift+P (or Cmd+Shift+P on Mac)
-2. Type "Dev Containers: Reopen in Container"
-3. Select it and wait for the container to build
-4. The IDE terminal should be targeting the dev container now
-```
+## License
 
-Use the dev container as you would a local build environment:
-
-```
-# build program
-anchor build
-
-# update idl
-anchor build -- --features anchor-test && cp target/idl/drift.json sdk/src/idl/drift.json
-
-# run cargo tests
-cargo test
-
-# run typescript tests
-bash test-scripts/run-anchor-tests.sh
-```
-
-# Bug Bounty
-
-Information about the Bug Bounty can be found [here](./bug-bounty/README.md)
+Apache-2.0, see [LICENSE](LICENSE). Built on the open-source Drift Protocol v2.
