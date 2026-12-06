@@ -21,7 +21,6 @@ import {
 
 export const SOL_USD_FEED_ID = "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d";
 const SHARD_ID = 0;
-const CLOSE_AFTER_MS = 90_000;
 
 /** Anchor's NodeWallet isn't in its ESM build; the Pyth SDK only needs this much of a wallet. */
 export function keypairWallet(payer: Keypair): Wallet {
@@ -49,14 +48,15 @@ export function hermesClient(apiKey: string): HermesClient {
  * later (Order::is_low_risk_for_amm), so the order transaction must carry its own price update.
  * This posts and verifies the Wormhole VAA of the latest Hermes SOL/USD update (paid by the
  * server's faucet key) and returns the push-oracle updatePriceFeed instruction with the trader as
- * payer, its only signer. The VAA account is closed (rent refunded) once the order has landed.
+ * payer, its only signer. Call the returned close() once the order has had time to land: it closes
+ * the VAA account and refunds its rent to the server key.
  */
 export async function prepareAtomicPriceUpdate(
   connection: Connection,
   serverWallet: Wallet,
   hermes: HermesClient,
   payer: PublicKey,
-): Promise<{ instruction: TransactionInstruction; price: number; publishTime: number }> {
+): Promise<{ instruction: TransactionInstruction; price: number; publishTime: number; close: () => Promise<void> }> {
   const receiver = new PythSolanaReceiver({ connection, wallet: serverWallet });
   const latest = await hermes.getLatestPriceUpdates([SOL_USD_FEED_ID], { encoding: "base64" });
   const { vaa, updates } = parseAccumulatorUpdateData(Buffer.from(latest.binary.data[0], "base64"));
@@ -73,16 +73,19 @@ export async function prepareAtomicPriceUpdate(
     serverWallet,
   );
 
-  setTimeout(() => {
-    TransactionBuilder.batchIntoVersionedTransactions(
-      serverWallet.publicKey,
-      connection,
-      closeInstructions,
-      { computeUnitPriceMicroLamports: 0 },
-    )
-      .then((txs) => sendTransactions(txs, connection, serverWallet))
-      .catch((e) => console.error("[price] closing encoded VAA failed", e));
-  }, CLOSE_AFTER_MS).unref();
+  const close = async () => {
+    try {
+      const txs = await TransactionBuilder.batchIntoVersionedTransactions(
+        serverWallet.publicKey,
+        connection,
+        closeInstructions,
+        { computeUnitPriceMicroLamports: 0 },
+      );
+      await sendTransactions(txs, connection, serverWallet);
+    } catch (e) {
+      console.error("[price] closing encoded VAA failed", e);
+    }
+  };
 
   const update = updates[0]; // one feed was requested
   const feedId = parsePriceFeedMessage(update.message).feedId;
@@ -105,5 +108,6 @@ export async function prepareAtomicPriceUpdate(
     instruction,
     price: parsed ? Number(parsed.price) * 10 ** parsed.expo : NaN,
     publishTime: parsed?.publish_time ?? 0,
+    close,
   };
 }
