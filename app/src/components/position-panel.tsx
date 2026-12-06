@@ -23,7 +23,7 @@ const tone = (v: number) => (v > 0 ? "text-emerald-400" : v < 0 ? "text-red-400"
 
 export function PositionPanel() {
   const { client, user, config, wallet, hasAccount, pending, close } = useDrift();
-  const view = client ? marketView(client, config.marketIndex, user) : null;
+  const view = client ? marketView(client, config.marketIndex) : null;
   const pos = user && view ? positionView(user, config.marketIndex, view.index) : null;
   const busy = pending === "close";
 
