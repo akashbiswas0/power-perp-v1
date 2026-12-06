@@ -10,6 +10,8 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 
 const BASE = process.env.UI_URL ?? "http://127.0.0.1:3417";
+// the trading app's path: /trade (the landing page is at /); APP_PATH=/ for builds before the landing page
+const APP_PATH = process.env.APP_PATH ?? "/trade";
 const OUT = process.env.SHOTS_DIR ?? path.join(import.meta.dirname, "screenshots");
 const DEPOSIT = process.env.E2E_DEPOSIT ?? "333.33";
 const KEYPAIRS = (process.env.E2E_KEYPAIRS ?? "").split(",").filter(Boolean);
@@ -40,7 +42,7 @@ async function openTrader(browser, name, viewport, keypairPath) {
   page.on("console", (m) => m.type() === "error" && log(`[${name} console] ${m.text().slice(0, 200)}`));
   page.on("pageerror", (e) => log(`[${name} pageerror] ${e.message.slice(0, 200)}`));
   page.on("response", (r) => r.status() >= 400 && log(`[${name} http ${r.status()}] ${r.url()}`));
-  await page.goto(BASE);
+  await page.goto(new URL(APP_PATH, BASE).href);
   await page.getByRole("heading", { name: "Trade SOL²" }).waitFor({ timeout: 60_000 });
   await page.getByRole("button", { name: /select wallet/i }).click();
   await page.locator(".wallet-adapter-modal-list li button", { hasText: "Dev wallet" }).click();
