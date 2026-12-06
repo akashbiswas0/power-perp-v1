@@ -31,7 +31,7 @@ export function TradeBox() {
   const [sizeText, setSizeText] = useState("");
 
   const maxLeverage = 1e4 / config.marginRatioInitial;
-  const view = client ? marketView(client, config.marketIndex, user) : null;
+  const view = client ? marketView(client, config.marketIndex) : null;
   const collateral = user ? user.getTotalCollateral().toNumber() / 1e6 : 0;
   const sizeUsd = parseUsd(sizeText);
   const preview =
