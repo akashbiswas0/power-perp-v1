@@ -80,9 +80,13 @@ function loadOrCreateKeypair(file: string): Keypair {
 	const path = join(KEYS, file);
 	if (!existsSync(path)) {
 		mkdirSync(KEYS, { recursive: true });
-		writeFileSync(path, JSON.stringify(Array.from(Keypair.generate().secretKey)), {
-			mode: 0o600,
-		});
+		writeFileSync(
+			path,
+			JSON.stringify(Array.from(Keypair.generate().secretKey)),
+			{
+				mode: 0o600,
+			}
+		);
 		console.log(`created keys/${file}`);
 	}
 	return Keypair.fromSecretKey(
@@ -101,17 +105,28 @@ async function main() {
 	const adminKeypair = loadOrCreateKeypair('admin.json');
 	const programId = new PublicKey(DRIFT_PROGRAM_ID);
 	console.log(`cluster ${CLUSTER} @ ${RPC_URL}`);
-	console.log(`program ${programId.toBase58()} | admin ${adminKeypair.publicKey.toBase58()}`);
+	console.log(
+		`program ${programId.toBase58()} | admin ${adminKeypair.publicKey.toBase58()}`
+	);
 
 	if (!(await connection.getAccountInfo(programId))?.executable) {
-		throw new Error(`program ${programId.toBase58()} is not deployed on ${CLUSTER}`);
+		throw new Error(
+			`program ${programId.toBase58()} is not deployed on ${CLUSTER}`
+		);
 	}
 
 	// 1. mock USDC (6 decimals), admin is mint authority
 	const usdcMintKeypair = loadOrCreateKeypair('usdc-mint.json');
 	const usdcMint = usdcMintKeypair.publicKey;
 	if (!(await connection.getAccountInfo(usdcMint))) {
-		await createMint(connection, adminKeypair, adminKeypair.publicKey, null, 6, usdcMintKeypair);
+		await createMint(
+			connection,
+			adminKeypair,
+			adminKeypair.publicKey,
+			null,
+			6,
+			usdcMintKeypair
+		);
 		console.log(`created mock USDC mint ${usdcMint.toBase58()}`);
 	}
 	const adminUsdc = await getOrCreateAssociatedTokenAccount(
@@ -121,7 +136,14 @@ async function main() {
 		adminKeypair.publicKey
 	);
 	if (adminUsdc.amount < BigInt(100_000 * 10 ** 6)) {
-		await mintTo(connection, adminKeypair, usdcMint, adminUsdc.address, adminKeypair, 1_000_000 * 10 ** 6);
+		await mintTo(
+			connection,
+			adminKeypair,
+			usdcMint,
+			adminUsdc.address,
+			adminKeypair,
+			1_000_000 * 10 ** 6
+		);
 		console.log('minted 1,000,000 mock USDC to admin');
 	}
 
@@ -135,7 +157,9 @@ async function main() {
 		perpMarketIndexes: [MARKET_INDEX],
 		spotMarketIndexes: [0],
 		subAccountIds: [],
-		oracleInfos: [{ publicKey: SOL_USD_FEED, source: OracleSource.PYTH_PULL_SQUARED }],
+		oracleInfos: [
+			{ publicKey: SOL_USD_FEED, source: OracleSource.PYTH_PULL_SQUARED },
+		],
 		accountSubscription: {
 			type: 'polling',
 			accountLoader: new BulkAccountLoader(connection, 'confirmed', 1_000),
@@ -164,7 +188,10 @@ async function main() {
 			SPOT_MARKET_WEIGHT_PRECISION.toNumber(), // maintenance liability weight 1
 			0 // imf factor
 		);
-		await admin.updateWithdrawGuardThreshold(0, new BN(10 ** 10).mul(QUOTE_PRECISION));
+		await admin.updateWithdrawGuardThreshold(
+			0,
+			new BN(10 ** 10).mul(QUOTE_PRECISION)
+		);
 		console.log('initialized USDC spot market 0');
 		await admin.fetchAccounts();
 	}
@@ -172,7 +199,9 @@ async function main() {
 	// 4. SOL² perp market 0, AMM pegged at the current SOL² index
 	if (admin.getStateAccount().numberOfMarkets === 0) {
 		const index = (
-			await new PythPullSquaredClient(connection).getOraclePriceData(SOL_USD_FEED)
+			await new PythPullSquaredClient(connection).getOraclePriceData(
+				SOL_USD_FEED
+			)
 		).price;
 		const peg = index.mul(PEG_PRECISION).div(PRICE_PRECISION);
 		const reserve = AMM_RESERVE_PRECISION.muln(AMM_DEPTH_CONTRACTS);
@@ -216,7 +245,10 @@ async function main() {
 	}
 	let amm = admin.getPerpMarketAccount(MARKET_INDEX).amm;
 	if (amm.curveUpdateIntensity !== CURVE_UPDATE_INTENSITY) {
-		await admin.updatePerpMarketCurveUpdateIntensity(MARKET_INDEX, CURVE_UPDATE_INTENSITY);
+		await admin.updatePerpMarketCurveUpdateIntensity(
+			MARKET_INDEX,
+			CURVE_UPDATE_INTENSITY
+		);
 		console.log(`curve update intensity → ${CURVE_UPDATE_INTENSITY}`);
 	}
 	if (amm.oracleSlotDelayOverride !== ORACLE_IMMEDIATE_SLOT_DELAY) {
@@ -248,7 +280,9 @@ async function main() {
 		perpMarkets: {
 			[MARKET_INDEX]: {
 				name: MARKET_NAME,
-				address: (await getPerpMarketPublicKey(programId, MARKET_INDEX)).toBase58(),
+				address: (
+					await getPerpMarketPublicKey(programId, MARKET_INDEX)
+				).toBase58(),
 				oracle: SOL_USD_FEED.toBase58(),
 				oracleSource: 'pythPullSquared',
 				pythFeedId: PYTH_SOL_USD_FEED_ID,
