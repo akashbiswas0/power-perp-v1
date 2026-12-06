@@ -213,7 +213,7 @@ export function TradeBox() {
           </Button>
           <p className="text-xs text-muted-foreground">
             Market order filled at once against Drift&apos;s AMM (place-and-take).
-            {config.pricePosting ? " A fresh Pyth price is posted first." : ""}
+            {config.pricePosting ? " Each order carries its own fresh Pyth price, in the same transaction." : ""}
           </p>
         </form>
       </CardContent>
