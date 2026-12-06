@@ -108,3 +108,31 @@ test-scripts/run-power-perp-tests.sh --skip-build tests/pyth.ts tests/liquidateP
 ```
 
 Results: `tests/powerPerp.ts` 5/5. Upstream regression run (all 73 active harness files against this program, one process per file): 334 passing, 0 failing; every file ran at least one test (about 8 minutes).
+
+## Phase 4: devnet deployment (in progress)
+
+Status: all scripts are written and tested on a local validator that mirrors devnet. Two things are still blocked:
+- **Devnet deploy:** needs about 36 SOL in `keys/admin.json`; it has 15.43.
+- **Fresh price posting:** Hermes has required a Pyth API key since Aug 26, 2026.
+
+See `docs/devnet.md`.
+
+| File | Change | Why |
+|---|---|---|
+| `scripts/devnet-setup.ts` (new) | Idempotent setup on any cluster: mock USDC (6 decimals), Drift state, USDC quote spot market 0, SOL² perp market 0 (`PYTH_PULL_SQUARED`, peg = live index, sqrt_k 1,000, 20%/10% margin, Speculative tier, curve intensity 100), min auction duration 0, 30-slot oracle delay override. Writes `deployments/<cluster>.json`. | Plan §7.3 |
+| `scripts/post-pyth-price.ts` (new) | Posts a Hermes SOL/USD update into Pyth's sponsored feed account via Pyth's receiver SDK (`addUpdatePriceFeed`, shard 0). Needs `PYTH_API_KEY`. | Plan §7.2. Drift's own Pyth posting instructions were removed upstream. |
+| `scripts/funding-crank.ts` (new) | Keeper loop: optional price post, then `update_amms`, then `updateFundingRate` when Drift's on-the-hour window opens (ported `on_the_hour_update`) | Plan §7.4. `update_amms` is the AMM crank. |
+| `scripts/liquidator.ts` (new) | Scans all users and calls `liquidatePerp` from its own funded Drift account | Plan §7.4 |
+| `scripts/smoke-trade.ts` (new) | Two traders fund Drift accounts and go long/short via `placeAndTakePerpOrder` | Verifies a deployed market |
+| `scripts/start-localnet.sh` (new) | Local validator: our program plus Pyth's devnet programs, configs, guardian sets and feed account. `--static-price` gives a fresh constant price without an API key. | Local testing while devnet is blocked |
+| `scripts/package.json`, `scripts/yarn.lock` | Adds `@pythnetwork/pyth-solana-receiver` 0.17.0, `@pythnetwork/hermes-client` 3.1.0, `@pythnetwork/solana-utils` 0.8.0, `@coral-xyz/anchor` 0.29.0 and `@solana/spl-token` 0.4.13. Adds the resolution `@solana/web3.js` 1.98.0. | `jito-ts` (via solana-utils) pulled in an old web3.js that imports a path `rpc-websockets` 9 no longer exports |
+| `scripts/.env.example` (new) | Documents `PYTH_API_KEY` and the optional settings | |
+| `docs/devnet.md` (new) | Deploy cost, addresses, parameter reasoning (slippage, leverage, funding clamp vs premium), oracle freshness, keepers, run commands | Plan §7.3 explanations |
+| `.gitignore` | `deployments/localnet.json` | Per-machine (its mint keypair is in `keys/`) |
+
+Verified on the local validator (static-price mode):
+- **Setup:** runs and is idempotent (a second run changes nothing).
+- **Smoke trade:** two $1k trades fill via `placeAndTake`.
+- **Crank:** `update_amms` succeeds, and it reports premium, oracle age and the next funding window.
+- **Liquidator:** opens its account and scans users.
+- **On devnet:** the feed ID was confirmed through Hermes, and the sponsored account was derived with Pyth's SDK (`7UVimffx…`).
