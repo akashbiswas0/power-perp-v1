@@ -77,7 +77,7 @@ Trading UI (more in [app/README.md](app/README.md)):
 
 ```sh
 cd app && yarn install && cp .env.example .env.local   # set CLUSTER; on devnet also PYTH_API_KEY and SERVER_RPC_URL
-yarn build && yarn start -p 3417                       # http://localhost:3417
+yarn build && yarn start -p 3417                       # landing page http://localhost:3417, app at /trade
 ```
 
 ## Docs

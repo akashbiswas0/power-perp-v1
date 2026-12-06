@@ -138,7 +138,7 @@ CLUSTER=devnet yarn liquidator     # keep running
 
 ```sh
 cd app && yarn install && cp .env.example .env.local     # set CLUSTER (and PYTH_API_KEY on devnet)
-yarn build && yarn start -p 3417                            # http://localhost:3417
+yarn build && yarn start -p 3417                            # landing page http://localhost:3417, app at /trade
 UI_URL=http://127.0.0.1:3417 node e2e/ui-smoke.mjs          # two-wallet browser test (localnet)
 ```
 

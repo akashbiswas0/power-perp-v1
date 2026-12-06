@@ -4,6 +4,9 @@ Minimal Next.js 16 (App Router) front end for the SOL² power perp: market stats
 withdraw, long/short against Drift's AMM, position with PnL and funding, a 24 h index-vs-mark
 chart, and a payoff explainer. Phase 5 of `docs/implementation-plan.md`.
 
+Routes: `/` is the landing page (light, `src/app/(marketing)`), `/trade` is the trading app (dark,
+`src/app/(trade)`). Each route group has its own root layout, so the two themes never mix.
+
 ![SOL² Perp UI on localnet](../docs/img/ui-localnet.png)
 
 ## Run it
@@ -17,7 +20,7 @@ cd scripts && CLUSTER=localnet yarn setup && cd ..
 cd app
 yarn install
 cp .env.example .env.local                        # CLUSTER, optional PYTH_API_KEY
-yarn build && yarn start -p 3417                  # or: yarn dev -p 3417
+yarn build && yarn start -p 3417                  # or: yarn dev -p 3417; app at http://localhost:3417/trade
 ```
 
 `CLUSTER` (`localnet` or `devnet`) picks `../deployments/<cluster>.json` at request time.
