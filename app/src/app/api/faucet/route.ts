@@ -1,0 +1,96 @@
+import {
+  createAssociatedTokenAccountIdempotentInstruction,
+  createTransferCheckedInstruction,
+  getAssociatedTokenAddressSync,
+} from "@solana/spl-token";
+import {
+  Connection,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  Transaction,
+  sendAndConfirmTransaction,
+} from "@solana/web3.js";
+import {
+  FAUCET_USDC,
+  SetupError,
+  getCluster,
+  getRpcUrl,
+  loadDeployment,
+  loadFaucetKeypair,
+} from "@/lib/server/env";
+
+const USDC_DECIMALS = 6;
+const COOLDOWN_MS = 30_000;
+const lastRequest = new Map<string, number>();
+
+/**
+ * POST /api/faucet { owner } → sends FAUCET_USDC mock USDC from the faucet treasury
+ * (keys/faucet.json) to the owner's token account, creating it if needed. On localnet it also
+ * airdrops SOL for fees. The server signs with the faucet key only, never the admin key.
+ */
+export async function POST(request: Request) {
+  let owner: PublicKey;
+  try {
+    const body = (await request.json()) as { owner?: string };
+    owner = new PublicKey(body.owner ?? "");
+    getAssociatedTokenAddressSync(PublicKey.default, owner); // rejects off-curve (PDA) owners
+  } catch {
+    return Response.json({ error: "Send { owner: <wallet address> }." }, { status: 400 });
+  }
+
+  const key = owner.toBase58();
+  const waitMs = (lastRequest.get(key) ?? 0) + COOLDOWN_MS - Date.now();
+  if (waitMs > 0) {
+    return Response.json(
+      { error: `Faucet used recently. Try again in ${Math.ceil(waitMs / 1000)} s.` },
+      { status: 429 },
+    );
+  }
+  lastRequest.set(key, Date.now());
+
+  try {
+    const cluster = getCluster();
+    const deployment = loadDeployment(cluster);
+    const faucet = loadFaucetKeypair();
+    const connection = new Connection(getRpcUrl(cluster, deployment), "confirmed");
+    const mint = new PublicKey(deployment.usdcMint);
+
+    if (cluster === "localnet" && (await connection.getBalance(owner)) < 0.5 * LAMPORTS_PER_SOL) {
+      const airdrop = await connection.requestAirdrop(owner, 2 * LAMPORTS_PER_SOL);
+      await connection.confirmTransaction(airdrop, "confirmed");
+    }
+
+    const source = getAssociatedTokenAddressSync(mint, faucet.publicKey);
+    const destination = getAssociatedTokenAddressSync(mint, owner);
+    const tx = new Transaction().add(
+      createAssociatedTokenAccountIdempotentInstruction(faucet.publicKey, destination, owner, mint),
+      createTransferCheckedInstruction(
+        source,
+        mint,
+        destination,
+        faucet.publicKey,
+        BigInt(FAUCET_USDC) * BigInt(10 ** USDC_DECIMALS),
+        USDC_DECIMALS,
+      ),
+    );
+    const signature = await sendAndConfirmTransaction(connection, tx, [faucet], {
+      commitment: "confirmed",
+    });
+    return Response.json({ signature, amount: FAUCET_USDC });
+  } catch (e) {
+    lastRequest.delete(key);
+    const message = e instanceof Error ? e.message : String(e);
+    console.error("[faucet]", e);
+    return Response.json(
+      {
+        error:
+          e instanceof SetupError
+            ? message
+            : /insufficient|0x1\b/i.test(message)
+              ? "The faucet treasury is empty. Rerun `yarn setup` in scripts/ to refill it."
+              : `Faucet transaction failed: ${message.slice(0, 200)}`,
+      },
+      { status: 500 },
+    );
+  }
+}
