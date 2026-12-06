@@ -16,7 +16,14 @@ import {
 } from "@drift-labs/sdk";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { useAnchorWallet } from "@solana/wallet-adapter-react";
-import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import {
+  Connection,
+  Keypair,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  TransactionInstruction,
+} from "@solana/web3.js";
+import { Buffer } from "buffer";
 import {
   createContext,
   useCallback,
@@ -28,7 +35,9 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import { describeTxError, explorerTxUrl } from "@/lib/tx";
+import type { PriceUpdateInstructionJson } from "@/app/api/price/route";
+import { browserEndpoints } from "@/lib/rpc";
+import { describeTxError, explorerTxUrl, isStalePriceFailure } from "@/lib/tx";
 import type { AppConfig } from "@/lib/types";
 
 export type ActionKind = "faucet" | "deposit" | "withdraw" | "trade" | "close";
@@ -115,7 +124,10 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
   const loaderRef = useRef<BulkAccountLoader | null>(null);
   const currentRef = useRef<DriftClient | null>(null);
 
-  const connection = useMemo(() => new Connection(config.rpcUrl, "confirmed"), [config.rpcUrl]);
+  const connection = useMemo(() => {
+    const { http, ws } = browserEndpoints(config);
+    return new Connection(http, { commitment: "confirmed", wsEndpoint: ws });
+  }, [config]);
   const programId = useMemo(() => new PublicKey(config.programId), [config.programId]);
   const usdcMint = useMemo(() => new PublicKey(config.usdcMint), [config.usdcMint]);
 
@@ -141,6 +153,8 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
       connection,
       wallet: signer,
       programID: programId,
+      // no lookup tables: the SDK's default is upstream Drift's devnet table, which isn't ours
+      marketLookupTables: [],
       opts: { commitment: "confirmed", preflightCommitment: "confirmed" },
       activeSubAccountId: 0,
       subAccountIds: [],
@@ -256,6 +270,16 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     };
   }, [refreshBalances]);
 
+  /** Re-read accounts and wallet balances, so the UI shows an action's effects. */
+  const refreshState = useCallback(async () => {
+    if (client) {
+      await client.fetchAccounts().catch(() => undefined);
+      if (client.hasUser()) await client.getUser().fetchAccounts().catch(() => undefined);
+    }
+    await refreshBalances().catch(() => undefined);
+    setTick((t) => t + 1);
+  }, [client, refreshBalances]);
+
   const run = useCallback(
     async (
       kind: ActionKind,
@@ -266,6 +290,9 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
       const id = toast.loading(text.pending);
       try {
         const signature = await action();
+        // Report success only once balances and accounts show the result: acting on stale
+        // numbers right after a toast (e.g. depositing right after the faucet) would fail checks.
+        await refreshState();
         toast.success(text.success, {
           id,
           duration: 8_000,
@@ -290,18 +317,13 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
           if (failure.cancelled) toast.info(failure.title, { id, duration: 3_000 });
           else toast.error(failure.title, { id, description: failure.detail, duration: 12_000 });
         }
+        void refreshState();
         return false;
       } finally {
         setPending(null);
-        if (client) {
-          await client.fetchAccounts().catch(() => undefined);
-          if (client.hasUser()) await client.getUser().fetchAccounts().catch(() => undefined);
-        }
-        void refreshBalances();
-        setTick((t) => t + 1);
       }
     },
-    [client, config.cluster, config.rpcUrl, refreshBalances],
+    [config.cluster, config.rpcUrl, refreshState],
   );
 
   const requireClient = useCallback((): DriftClient => {
@@ -312,17 +334,59 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     return current.client;
   }, [current, key, walletKey]);
 
-  /** Push a fresh Hermes price into the oracle before an AMM fill (server holds the API key). */
-  const postFreshPrice = useCallback(async () => {
-    if (!config.pricePosting) return;
-    const res = await fetch("/api/price", { method: "POST" });
-    if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      toast.warning("Couldn't post a fresh SOL price", {
-        description: `${body.error ?? `HTTP ${res.status}`}. Trying with the current oracle price.`,
-      });
+  /**
+   * With PYTH_API_KEY on the server: a Pyth updatePriceFeed instruction (payer = this wallet) for
+   * the front of the order transaction. Drift's AMM fills at once only if the oracle was posted
+   * in the order's slot or later (Order::is_low_risk_for_amm). null when the server can't post
+   * prices (the local static-price validator, whose oracle is always ahead of the order).
+   */
+  const fetchPriceUpdateIx = useCallback(async (): Promise<TransactionInstruction | null> => {
+    if (!config.pricePosting || !walletKey) return null;
+    const res = await fetch("/api/price", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ payer: walletKey }),
+    });
+    const body = (await res.json().catch(() => ({}))) as Partial<PriceUpdateInstructionJson> & {
+      error?: string;
+    };
+    if (!res.ok || !body.programId || !body.keys || !body.data) {
+      throw new UserFacingError(
+        "Couldn't get a fresh SOL price",
+        `${body.error ?? `HTTP ${res.status}`}. The AMM only fills with a current price; try again.`,
+      );
     }
-  }, [config.pricePosting]);
+    return new TransactionInstruction({
+      programId: new PublicKey(body.programId),
+      keys: body.keys.map((k) => ({ ...k, pubkey: new PublicKey(k.pubkey) })),
+      data: Buffer.from(body.data, "base64"),
+    });
+  }, [config.pricePosting, walletKey]);
+
+  /**
+   * Sends [price update, ...order instructions] as one transaction. If a newer price landed
+   * between fetching ours and the order (Pyth's sponsor posts every ~40 s), the order can't fill
+   * and reverts; one retry with a fresh price fixes that.
+   */
+  const sendWithFreshPrice = useCallback(
+    async (c: DriftClient, buildIxs: () => Promise<TransactionInstruction[]>): Promise<string> => {
+      for (let attempt = 1; ; attempt++) {
+        const priceIx = await fetchPriceUpdateIx();
+        try {
+          const ixs = await buildIxs();
+          const tx = await c.buildTransaction(priceIx ? [priceIx, ...ixs] : ixs);
+          const { txSig } = await c.sendTransaction(tx, [], c.opts);
+          return txSig;
+        } catch (e) {
+          if (attempt >= 2 || !priceIx || !isStalePriceFailure(e)) throw e;
+          toast.info("A newer SOL price landed first", {
+            description: "Retrying with the latest price. Approve once more if your wallet asks.",
+          });
+        }
+      }
+    },
+    [fetchPriceUpdateIx],
+  );
 
   const faucet = useCallback(
     () =>
@@ -390,20 +454,21 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     (direction: "long" | "short", baseAssetAmount: BN, label: string) =>
       run("trade", { pending: `${label}…`, success: `${label}: filled` }, async () => {
         const c = requireClient();
-        await postFreshPrice();
         // FullFill: revert instead of succeeding with no fill when the AMM can't take the order.
-        return c.placeAndTakePerpOrder(
-          getMarketOrderParams({
-            marketIndex: config.marketIndex,
-            direction: direction === "long" ? PositionDirection.LONG : PositionDirection.SHORT,
-            baseAssetAmount,
-          }),
-          undefined,
-          undefined,
-          PlaceAndTakeOrderSuccessCondition.FullFill,
-        );
+        return sendWithFreshPrice(c, async () => [
+          await c.getPlaceAndTakePerpOrderIx(
+            getMarketOrderParams({
+              marketIndex: config.marketIndex,
+              direction: direction === "long" ? PositionDirection.LONG : PositionDirection.SHORT,
+              baseAssetAmount,
+            }),
+            undefined,
+            undefined,
+            PlaceAndTakeOrderSuccessCondition.FullFill,
+          ),
+        ]);
       }),
-    [run, requireClient, postFreshPrice, config.marketIndex],
+    [run, requireClient, sendWithFreshPrice, config.marketIndex],
   );
 
   const close = useCallback(
@@ -415,7 +480,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
         if (!position || position.baseAssetAmount.isZero()) {
           throw new UserFacingError("Nothing to close", "There's no open SOL² position.");
         }
-        await postFreshPrice();
+        return sendWithFreshPrice(c, async () => {
         const closeIx = await c.getPlaceAndTakePerpOrderIx(
           getMarketOrderParams({
             marketIndex: config.marketIndex,
@@ -435,11 +500,10 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
           [config.marketIndex],
           SettlePnlMode.TRY_SETTLE,
         );
-        const tx = await c.buildTransaction([closeIx, settleIx]);
-        const { txSig } = await c.sendTransaction(tx, [], c.opts);
-        return txSig;
+        return [closeIx, settleIx];
+        });
       }),
-    [run, requireClient, postFreshPrice, config.marketIndex],
+    [run, requireClient, sendWithFreshPrice, config.marketIndex],
   );
 
   const user = client && hasAccount && client.hasUser() ? client.getUser() : null;
