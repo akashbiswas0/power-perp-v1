@@ -6,7 +6,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Route handlers load the Drift and Pyth SDKs with Node's require instead of bundling them,
   // the same way scripts/ runs them. They are Node-only and large.
+  // Anchor too: its ESM build omits the Node-only Wallet the price route signs with.
   serverExternalPackages: [
+    "@coral-xyz/anchor",
     "@drift-labs/sdk",
     "@pythnetwork/pyth-solana-receiver",
     "@pythnetwork/solana-utils",
