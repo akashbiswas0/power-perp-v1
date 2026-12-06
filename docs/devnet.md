@@ -53,7 +53,11 @@ Drift adds its dynamic spread and the taker fee on top. The local smoke test pai
 
 - **Fair premium.** For SOL² it is about σ²/365 of the index: ≈ 0.134% at 70% SOL vol, i.e. ≈ 0.0056%/h, the plan's baseline.
 - **Clamp.** The Speculative clamp is 10% of the oracle TWAP (max ≈ 0.42%/h), about 75× headroom. Tier A/B would clamp at 3%.
-- **Offset (deviation from pure power-perp math).** Drift also adds a fixed offset, oracle TWAP / 5000 per day (≈ 7.3% APR), always paid by longs.
+- **Offset (deviation from pure power-perp math).** Drift also adds a fixed offset, oracle TWAP / 5000 per day (≈ 7.3% APR), always paid by longs. It can't be turned off per market:
+  - `FUNDING_RATE_OFFSET_DENOMINATOR` is a compile-time constant, added unconditionally in `controller/funding.rs`.
+  - The one per-market switch, `update_perp_market_config`, accepts only the `DisableFormulaicKUpdate` bit and rejects any other.
+  - `funding_period` doesn't help: it scales the premium and the offset together, so the offset stays 7.3% a year.
+  - Zeroing it for SOL² alone would take a new `MarketConfigFlag` bit, checked in `controller/funding.rs`, `math/amm_spread.rs` and `state/perp_market.rs`, and mirrored in the SDK's `math/funding.ts`.
 
 ## Oracle freshness
 
