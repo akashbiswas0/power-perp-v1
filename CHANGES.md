@@ -136,3 +136,36 @@ Verified on the local validator (static-price mode):
 - **Crank:** `update_amms` succeeds, and it reports premium, oracle age and the next funding window.
 - **Liquidator:** opens its account and scans users.
 - **On devnet:** the feed ID was confirmed through Hermes, and the sponsored account was derived with Pyth's SDK (`7UVimffx…`).
+
+## Phase 5: minimal UI (built and tested on the local validator)
+
+Status: done on localnet. Devnet use waits on the Phase 4 blockers (deploy SOL, Pyth API key). No program or SDK code changed in this phase.
+
+| File | Change | Why |
+|---|---|---|
+| `app/` (new) | Next.js 16 App Router UI (TypeScript, Tailwind 4, shadcn/ui on Base UI). Panels: header with wallet connect and network badge; market strip (SOL, SOL² index, mark, last/next funding, open interest); trade box (long/short, USD size, 0–5x leverage slider, est. entry, fee, margin, liq. price); account (faucet, deposit, withdraw); position (size, entry, mark, PnL, net funding, liq. price, close); 24 h index-vs-mark chart with a premium panel; payoff explainer. | Plan §8 |
+| `app/src/lib/drift/provider.tsx` | One polling `DriftClient` per connected wallet (local SDK via `link:../sdk`). Trades: `placeAndTakePerpOrder` with `FullFill`. Close: reduce-only order plus `settle_multiple_pnls(TrySettle)` in one transaction. First deposit: `initializeUserAccountAndDepositCollateral`. | Plan §8 integration. `FullFill` reverts instead of "succeeding" with no fill; `TrySettle` never blocks a close. |
+| `app/src/app/api/faucet/route.ts` | Sends 10,000 mock USDC from the faucet treasury, plus 2 SOL on localnet; 30 s cooldown per wallet | Plan's "admin-signed API route", signed by a dedicated faucet key instead of the admin key (which is also the upgrade authority) |
+| `app/src/app/api/price/route.ts` | Posts the latest Hermes SOL/USD update before each trade, deduplicating concurrent requests. Needs `PYTH_API_KEY` (server only). | AMM fills need an oracle at most 30 slots old (Phase 4) |
+| `app/src/app/api/history/route.ts`, `app/src/lib/server/history.ts` | The server samples index and mark every 10 s and keeps 24 h in `app/.data/` | Plan §8 chart |
+| `app/src/lib/dev-wallet.ts` | Test-only wallet (keypair in localStorage), offered on localnet or with `DEV_WALLET=1` | Phantom/Solflare can't be pointed at a local validator reliably; the e2e test uses it |
+| `app/e2e/ui-smoke.mjs` | Browser run with two dev wallets through the system Chrome (`playwright-core`): long and short $1k at 3x, then both close | Verification |
+| `app/next.config.ts` | Turbopack root pinned to `app/`; additional root `../sdk`; `fs` stubbed in the browser; Drift SDK kept external on the server | Bundling the linked SDK. Auto-detection had picked the repo root, which would watch `target/` and the ledger. |
+| `scripts/devnet-setup.ts` | New idempotent step: create `keys/faucet.json`, mint it 100M mock USDC, fund it with SOL (10 localnet / 0.5 devnet). Writes `faucet` to `deployments/<cluster>.json`. | The UI server never holds the admin key |
+| `scripts/start-localnet.sh` | Default ledger limit (10,000 shreds) and warn-level logs | The 50M-shred limit filled the disk: 6.7 GB ledger plus a 464 MB log in about 1 h |
+| `docs/devnet.md` | Funding-offset finding; UI section | |
+| `docs/img/ui-localnet.png` (new) | Screenshot of the UI with an open position | `app/README.md` |
+
+SDK behaviour found, worked around in the app (SDK unchanged):
+- **`calculateBidAskPrice`:** with its default `withUpdate = true` it simulates a repeg to the oracle that the program hadn't made, so the shown mark equalled the index while fills landed 0.1% higher. The UI quotes the on-chain AMM (`withUpdate = false`).
+- **`calculateTradeSlippage`:** mixes that simulated AMM with raw reserves and throws an assertion on shorts once the mark drifts. The UI estimates entries with a constant-product swap on `calculateSpreadReserves` of the on-chain AMM. Estimates landed within 0.1% of fills; the program refreshes spreads and may repeg at fill time.
+- **`calculateFormattedLiveFundingRate`:** uses `Date.now()`, but the warped local validator's clock runs 13 h ahead. The UI measures chain time and passes it in.
+- **`getMarketFees(…, user)`:** needs a UserStats subscription. The UI uses state fee tier 0, which every user of this market is on.
+- **`DriftClient.updateWallet`:** adds users in an unawaited `forEach(async …)`. The UI builds one client per wallet instead.
+
+Verified on the local validator:
+- **Checks:** `next build` (TypeScript) and `eslint` are clean.
+- **Faucet route:** 200 for a fresh wallet (10,000 USDC and 2 SOL arrived), 400 for a bad body, 429 on cooldown.
+- **Other routes:** `/api/price` returns 501 without a key; `/api/history` samples every 10 s.
+- **Browser run:** both wallets connect, get USDC and deposit (each first deposit creates the Drift account). A goes long and B short $1,000 at 3x through `placeAndTake`. The position panels show entry, mark, PnL and liq. price. Both close with PnL settled: A's collateral went from $333.33 to $329.76 after fees and spread. No server errors.
+- **Screenshots:** reviewed at 390, 768 and 1280 px.
