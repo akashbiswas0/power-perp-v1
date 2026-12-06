@@ -18,6 +18,7 @@ import {
 	Wallet,
 	calculateReservePrice,
 	getMarketOrderParams,
+	getUserAccountPublicKeySync,
 } from '@drift-labs/sdk';
 import {
 	Connection,
@@ -49,9 +50,13 @@ const usd = (x: BN, decimals = 2) =>
 function traderKeypair(name: string): Keypair {
 	const path = join(ROOT, 'keys', `${name}.json`);
 	if (!existsSync(path)) {
-		writeFileSync(path, JSON.stringify(Array.from(Keypair.generate().secretKey)), {
-			mode: 0o600,
-		});
+		writeFileSync(
+			path,
+			JSON.stringify(Array.from(Keypair.generate().secretKey)),
+			{
+				mode: 0o600,
+			}
+		);
 	}
 	return loadKeypair(path);
 }
@@ -67,13 +72,20 @@ async function main() {
 		console.log('posted a fresh SOL/USD price');
 	}
 
-	const traders: { name: string; direction: PositionDirection; drift: DriftClient }[] = [];
+	const traders: {
+		name: string;
+		direction: PositionDirection;
+		drift: DriftClient;
+	}[] = [];
 	for (const [name, direction] of [
 		['trader-a', PositionDirection.LONG],
 		['trader-b', PositionDirection.SHORT],
 	] as const) {
 		const kp = traderKeypair(name);
-		if ((await connection.getBalance(kp.publicKey)) < (FEE_SOL / 2) * LAMPORTS_PER_SOL) {
+		if (
+			(await connection.getBalance(kp.publicKey)) <
+			(FEE_SOL / 2) * LAMPORTS_PER_SOL
+		) {
 			await sendAndConfirmTransaction(
 				connection,
 				new Transaction().add(
@@ -93,7 +105,9 @@ async function main() {
 			opts: { commitment: 'confirmed', preflightCommitment: 'confirmed' },
 			perpMarketIndexes: [MARKET_INDEX],
 			spotMarketIndexes: [0],
-			oracleInfos: [{ publicKey: oracle, source: OracleSource.PYTH_PULL_SQUARED }],
+			oracleInfos: [
+				{ publicKey: oracle, source: OracleSource.PYTH_PULL_SQUARED },
+			],
 			accountSubscription: {
 				type: 'polling',
 				accountLoader: new BulkAccountLoader(connection, 'confirmed', 1_000),
@@ -101,12 +115,34 @@ async function main() {
 			txVersion: 'legacy',
 		});
 		await drift.subscribe();
-		if (!(await connection.getAccountInfo(await drift.getUserAccountPublicKey()))) {
-			const ata = await getOrCreateAssociatedTokenAccount(connection, kp, usdcMint, kp.publicKey);
+		const userPk = getUserAccountPublicKeySync(
+			new PublicKey(deployment.programId),
+			kp.publicKey,
+			0
+		);
+		if (!(await connection.getAccountInfo(userPk))) {
+			const ata = await getOrCreateAssociatedTokenAccount(
+				connection,
+				kp,
+				usdcMint,
+				kp.publicKey
+			);
 			const amount = new BN(COLLATERAL_USDC).mul(QUOTE_PRECISION);
-			await mintTo(connection, admin, usdcMint, ata.address, admin, BigInt(amount.toString()));
-			await drift.initializeUserAccountAndDepositCollateral(amount, ata.address);
-			console.log(`${name} ${kp.publicKey.toBase58()}: Drift account funded with ${COLLATERAL_USDC} USDC`);
+			await mintTo(
+				connection,
+				admin,
+				usdcMint,
+				ata.address,
+				admin,
+				BigInt(amount.toString())
+			);
+			await drift.initializeUserAccountAndDepositCollateral(
+				amount,
+				ata.address
+			);
+			console.log(
+				`${name} ${kp.publicKey.toBase58()}: Drift account funded with ${COLLATERAL_USDC} USDC`
+			);
 		}
 		await drift.addUser(0);
 		traders.push({ name, direction, drift });
@@ -122,9 +158,17 @@ async function main() {
 			.div(BASE_PRECISION.divn(10_000)) // round to the 0.0001-contract step size
 			.mul(BASE_PRECISION.divn(10_000));
 		const sig = await drift.placeAndTakePerpOrder(
-			getMarketOrderParams({ marketIndex: MARKET_INDEX, direction, baseAssetAmount })
+			getMarketOrderParams({
+				marketIndex: MARKET_INDEX,
+				direction,
+				baseAssetAmount,
+			})
 		);
-		console.log(`${name} ${Object.keys(direction)[0]} ${baseAssetAmount.toNumber() / 1e9} contracts: ${sig}`);
+		console.log(
+			`${name} ${Object.keys(direction)[0]} ${
+				baseAssetAmount.toNumber() / 1e9
+			} contracts: ${sig}`
+		);
 	}
 
 	for (const { name, drift } of traders) {
@@ -133,18 +177,30 @@ async function main() {
 		await user.fetchAccounts();
 		const pos = user.getPerpPosition(MARKET_INDEX);
 		const base = pos ? pos.baseAssetAmount.toNumber() / 1e9 : 0;
-		const entry = pos && !pos.baseAssetAmount.isZero()
-			? Math.abs(pos.quoteEntryAmount.toNumber() / 1e6 / base)
-			: 0;
+		const entry =
+			pos && !pos.baseAssetAmount.isZero()
+				? Math.abs(pos.quoteEntryAmount.toNumber() / 1e6 / base)
+				: 0;
 		console.log(
-			`${name}: ${base} contracts @ $${entry.toFixed(4)} | unrealized PnL $${usd(user.getUnrealizedPNL(false, MARKET_INDEX), 4)}`
+			`${name}: ${base} contracts @ $${entry.toFixed(
+				4
+			)} | unrealized PnL $${usd(
+				user.getUnrealizedPNL(false, MARKET_INDEX),
+				4
+			)}`
 		);
 	}
 	const d = traders[0].drift;
 	const market = d.getPerpMarketAccount(MARKET_INDEX);
 	console.log(
-		`index $${usd(d.getOracleDataForPerpMarket(MARKET_INDEX).price, 4)} | mark $${usd(
-			calculateReservePrice(market, d.getMMOracleDataForPerpMarket(MARKET_INDEX)),
+		`index $${usd(
+			d.getOracleDataForPerpMarket(MARKET_INDEX).price,
+			4
+		)} | mark $${usd(
+			calculateReservePrice(
+				market,
+				d.getMMOracleDataForPerpMarket(MARKET_INDEX)
+			),
 			4
 		)}`
 	);
