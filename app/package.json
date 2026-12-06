@@ -13,6 +13,7 @@
     "@coral-xyz/anchor": "0.29.0",
     "@drift-labs/sdk": "link:../sdk",
     "@pythnetwork/hermes-client": "3.1.0",
+    "@pythnetwork/price-service-sdk": "1.9.0",
     "@pythnetwork/pyth-solana-receiver": "0.17.0",
     "@pythnetwork/solana-utils": "0.8.0",
     "@solana/spl-token": "0.4.13",
