@@ -29,6 +29,7 @@ export type HistoryPoint = {
   t: number;
   /** SOL² index (oracle), USD */
   index: number;
-  /** AMM mark (bid/ask mid), USD */
-  mark: number;
+  /** AMM mark (bid/ask mid), USD. null where only the index is known: the backfill from Pyth's
+   * price history, before the app started sampling the on-chain market. */
+  mark: number | null;
 };

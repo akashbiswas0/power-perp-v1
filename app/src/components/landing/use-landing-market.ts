@@ -13,8 +13,8 @@ export type LandingMarket =
       index: number;
       /** SOL/USD (the index is its square) */
       sol: number;
-      /** AMM mark, USD */
-      mark: number;
+      /** AMM mark, USD (null until the app has sampled the on-chain market) */
+      mark: number | null;
       /** index samples, oldest first (downsampled) */
       points: HistoryPoint[];
       /** index change over the sampled window, as a fraction */
