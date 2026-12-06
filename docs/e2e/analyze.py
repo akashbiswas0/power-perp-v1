@@ -46,8 +46,9 @@ for f in fills:
     d = f["data"]
     base = int(d["baseAssetAmountFilled"]) / BASE
     quote = int(d["quoteAssetAmountFilled"]) / QUOTE
-    existing = d.get("takerExistingBaseAssetAmount")
-    opening = existing in (None, "0")
+    # A fill that reduces or closes a position records the closed part's entry amount; the base
+    # amount is only recorded when the fill flips the position.
+    opening = all(d.get(k) in (None, "0") for k in ("takerExistingBaseAssetAmount", "takerExistingQuoteEntryAmount"))
     fill_rows.append({
         "wallet": f["wallet"], "ts": int(d["ts"]), "side": d["takerOrderDirection"], "base": base, "quote": quote,
         "price": quote / base, "index": int(d["oraclePrice"]) / PRICE, "fee": int(d["takerFee"]) / QUOTE, "opening": opening,
