@@ -1,0 +1,98 @@
+import "server-only";
+
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { Keypair } from "@solana/web3.js";
+import type { AppConfig, Cluster } from "@/lib/types";
+
+/** Repo root: the app runs from app/, deployments/ and keys/ live one level up. */
+const REPO_ROOT = process.env.REPO_ROOT ?? path.resolve(process.cwd(), "..");
+
+const DEFAULT_RPC: Record<Cluster, string> = {
+  localnet: "http://127.0.0.1:8899",
+  devnet: "https://api.devnet.solana.com",
+};
+
+export const FAUCET_USDC = 10_000;
+
+export type Deployment = {
+  cluster: Cluster;
+  rpcUrl?: string;
+  programId: string;
+  usdcMint: string;
+  faucet?: string;
+  perpMarkets: Record<
+    string,
+    {
+      name: string;
+      oracle: string;
+      fundingPeriodSeconds: number;
+      marginRatioInitial: number;
+      marginRatioMaintenance: number;
+    }
+  >;
+};
+
+export class SetupError extends Error {}
+
+export function getCluster(): Cluster {
+  const cluster = process.env.CLUSTER ?? "devnet";
+  if (cluster !== "localnet" && cluster !== "devnet") {
+    throw new SetupError(`CLUSTER must be "localnet" or "devnet", got "${cluster}"`);
+  }
+  return cluster;
+}
+
+export function loadDeployment(cluster: Cluster = getCluster()): Deployment {
+  const file = path.join(REPO_ROOT, "deployments", `${cluster}.json`);
+  if (!existsSync(file)) {
+    throw new SetupError(
+      `deployments/${cluster}.json not found. Run \`CLUSTER=${cluster} yarn setup\` in scripts/ first.`,
+    );
+  }
+  return JSON.parse(readFileSync(file, "utf8")) as Deployment;
+}
+
+export function getRpcUrl(cluster: Cluster, deployment: Deployment): string {
+  // Sent to the browser too: use a devnet RPC URL you are happy to expose.
+  return process.env.RPC_URL ?? deployment.rpcUrl ?? DEFAULT_RPC[cluster];
+}
+
+export function getAppConfig(): AppConfig {
+  const cluster = getCluster();
+  const deployment = loadDeployment(cluster);
+  const market = deployment.perpMarkets["0"];
+  return {
+    cluster,
+    rpcUrl: getRpcUrl(cluster, deployment),
+    programId: deployment.programId,
+    usdcMint: deployment.usdcMint,
+    marketIndex: 0,
+    marketName: market.name,
+    oracle: market.oracle,
+    fundingPeriodSeconds: market.fundingPeriodSeconds,
+    marginRatioInitial: market.marginRatioInitial,
+    marginRatioMaintenance: market.marginRatioMaintenance,
+    pricePosting: Boolean(process.env.PYTH_API_KEY),
+    devWallet: cluster === "localnet" || process.env.DEV_WALLET === "1",
+    faucetUsdc: FAUCET_USDC,
+  };
+}
+
+/**
+ * The UI server's only key: keys/faucet.json holds a mock-USDC treasury and pays for Pyth
+ * price posts. scripts/devnet-setup.ts creates and funds it; the admin key never reaches the app.
+ */
+export function loadFaucetKeypair(): Keypair {
+  const file = process.env.FAUCET_KEYPAIR ?? path.join(REPO_ROOT, "keys", "faucet.json");
+  if (!existsSync(file)) {
+    throw new SetupError(
+      "keys/faucet.json not found. Run `yarn setup` in scripts/ to create and fund the faucet.",
+    );
+  }
+  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(file, "utf8"))));
+}
+
+export function dataDir(): string {
+  return path.join(process.cwd(), ".data");
+}
