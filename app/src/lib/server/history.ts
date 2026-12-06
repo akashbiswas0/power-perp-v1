@@ -81,7 +81,8 @@ class HistorySampler {
         mark: (bid.toNumber() + ask.toNumber()) / 2 / scale,
       });
       const cutoff = Date.now() - WINDOW_MS;
-      if (this.points[0]?.t < cutoff) this.points = this.points.filter((p) => p.t >= cutoff);
+      const first = this.points[0];
+      if (first && first.t < cutoff) this.points = this.points.filter((p) => p.t >= cutoff);
       if (++this.sinceSave >= PERSIST_EVERY) this.save();
     } catch (e) {
       console.error("[history] sample failed", e);
