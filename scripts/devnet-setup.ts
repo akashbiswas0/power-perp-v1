@@ -6,7 +6,8 @@
 //   CLUSTER=localnet yarn setup        (RPC_URL defaults to http://127.0.0.1:8899)
 //
 // Signs with keys/admin.json (Drift admin, upgrade authority and USDC mint authority). The
-// mock USDC mint keypair is keys/usdc-mint.json; both live in the gitignored keys/ folder.
+// mock USDC mint keypair is keys/usdc-mint.json, and keys/faucet.json is the UI faucet (a
+// mock-USDC treasury plus SOL for fees); all live in the gitignored keys/ folder.
 import {
 	AdminClient,
 	AMM_RESERVE_PRECISION,
@@ -30,7 +31,14 @@ import {
 	getSpotMarketPublicKey,
 	getSpotMarketVaultPublicKey,
 } from '@drift-labs/sdk';
-import { Connection, Keypair } from '@solana/web3.js';
+import {
+	Connection,
+	Keypair,
+	LAMPORTS_PER_SOL,
+	SystemProgram,
+	Transaction,
+	sendAndConfirmTransaction,
+} from '@solana/web3.js';
 import {
 	createMint,
 	getOrCreateAssociatedTokenAccount,
@@ -74,6 +82,11 @@ const ORACLE_IMMEDIATE_SLOT_DELAY = 30;
 // than SOL, and an un-pegged AMM hits the 10% mark/oracle divergence guard after a ~5% SOL move.
 const CURVE_UPDATE_INTENSITY = 100;
 const MARKET_NAME = 'SOL²-PERP';
+// UI faucet treasury (keys/faucet.json): the web server transfers from it and pays Pyth price
+// posts with it, so it never needs the admin key (upgrade authority, Drift admin, mint authority).
+const FAUCET_TREASURY_USDC = 100_000_000;
+const FAUCET_SOL = CLUSTER === 'devnet' ? 0.5 : 10; // devnet: ATA rent for ~200 users + fees
+
 
 // ---- helpers ----------------------------------------------------------------------------
 function loadOrCreateKeypair(file: string): Keypair {
@@ -145,6 +158,43 @@ async function main() {
 			1_000_000 * 10 ** 6
 		);
 		console.log('minted 1,000,000 mock USDC to admin');
+	}
+
+	// 1b. UI faucet: mock-USDC treasury and SOL for fees
+	const faucetKeypair = loadOrCreateKeypair('faucet.json');
+	const faucetUsdc = await getOrCreateAssociatedTokenAccount(
+		connection,
+		adminKeypair,
+		usdcMint,
+		faucetKeypair.publicKey
+	);
+	if (faucetUsdc.amount < BigInt((FAUCET_TREASURY_USDC / 10) * 10 ** 6)) {
+		await mintTo(
+			connection,
+			adminKeypair,
+			usdcMint,
+			faucetUsdc.address,
+			adminKeypair,
+			BigInt(FAUCET_TREASURY_USDC) * BigInt(10 ** 6)
+		);
+		console.log(
+			`minted ${FAUCET_TREASURY_USDC.toLocaleString()} mock USDC to the faucet ${faucetKeypair.publicKey.toBase58()}`
+		);
+	}
+	const faucetLamports = await connection.getBalance(faucetKeypair.publicKey);
+	if (faucetLamports < (FAUCET_SOL / 4) * LAMPORTS_PER_SOL) {
+		await sendAndConfirmTransaction(
+			connection,
+			new Transaction().add(
+				SystemProgram.transfer({
+					fromPubkey: adminKeypair.publicKey,
+					toPubkey: faucetKeypair.publicKey,
+					lamports: Math.round(FAUCET_SOL * LAMPORTS_PER_SOL) - faucetLamports,
+				})
+			),
+			[adminKeypair]
+		);
+		console.log(`topped up the faucet to ${FAUCET_SOL} SOL`);
 	}
 
 	// 2. Drift state
@@ -269,6 +319,7 @@ async function main() {
 		programId: programId.toBase58(),
 		admin: adminKeypair.publicKey.toBase58(),
 		usdcMint: usdcMint.toBase58(),
+		faucet: faucetKeypair.publicKey.toBase58(),
 		state: statePk.toBase58(),
 		spotMarkets: {
 			'0': {
