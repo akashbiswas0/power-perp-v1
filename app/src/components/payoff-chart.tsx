@@ -19,8 +19,11 @@ function LineKey({ color }: { color: string }) {
   return <span aria-hidden="true" className="inline-block h-0.5 w-3 rounded-full" style={{ background: color }} />;
 }
 
-/** Static explainer: what a SOL move does to the SOL² index (before funding and fees). */
-export function PayoffChart() {
+/**
+ * Static explainer: what a SOL move does to the SOL² index (before funding and fees).
+ * showHeader=false drops the card's own title and text, for pages that introduce the chart themselves.
+ */
+export function PayoffChart({ showHeader = true }: { showHeader?: boolean } = {}) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
 
@@ -58,15 +61,17 @@ export function PayoffChart() {
 
   return (
     <Card>
-      <CardHeader className="gap-1">
-        <CardTitle>
-          <h2>Why SOL²</h2>
-        </CardTitle>
-        <CardDescription>
-          The index moves with the square of SOL: SOL +10% → SOL² +21%, SOL −10% → SOL² −19%. Gains grow
-          faster than losses; longs pay for that convexity through funding.
-        </CardDescription>
-      </CardHeader>
+      {showHeader && (
+        <CardHeader className="gap-1">
+          <CardTitle>
+            <h2>Why SOL²</h2>
+          </CardTitle>
+          <CardDescription>
+            The index moves with the square of SOL: SOL +10% → SOL² +21%, SOL −10% → SOL² −19%. Gains grow
+            faster than losses; longs pay for that convexity through funding.
+          </CardDescription>
+        </CardHeader>
+      )}
       <CardContent className="space-y-2">
         <ul className="flex items-center gap-4 text-xs text-muted-foreground" aria-label="Legend">
           <li className="flex items-center gap-1.5">
