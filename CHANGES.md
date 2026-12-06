@@ -1,6 +1,10 @@
 # CHANGES
 
-This repo is a fork of [velocity-exchange/protocol-v2](https://github.com/velocity-exchange/protocol-v2), formerly drift-labs/protocol-v2 (Apache-2.0, archived). It branches from upstream `13e8e9b8` (2026-06-23, "sdk: release v2.163.0-beta.1"). This file lists every file changed relative to upstream and why.
+This repo builds on Drift Protocol v2 (velocity-exchange/protocol-v2, formerly drift-labs/protocol-v2; Apache-2.0, archived). It branches from upstream `13e8e9b8` (2026-06-23, "sdk: release v2.163.0-beta.1"). This file lists every file changed relative to upstream and why.
+
+## How this repository's history was built
+
+The first commit holds the research notes, written before any code. The second imports the Drift Protocol v2 code this project builds on, unchanged (upstream commit `13e8e9b8`, Apache-2.0). Every commit after that is one saved file state from building the SOL² perp, reconstructed on Dec 6, 2026 from the development session log and the files' timestamps, and dated when that file was saved. Where an intermediate save couldn't be reproduced exactly, only the file's final state appears. At each phase tag (`phase-0` to `phase-5`, with Phase 4 in two parts) the files are identical to the original per-phase commits.
 
 ## Phase 0: build the fork
 
