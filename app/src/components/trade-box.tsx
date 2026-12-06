@@ -25,18 +25,18 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function TradeBox() {
-  const { client, user, config, wallet, hasAccount, pending, trade } = useDrift();
+  const { client, user, config, wallet, hasAccount, pending, trade, nowSec } = useDrift();
   const { setVisible } = useWalletModal();
   const [side, setSide] = useState<"long" | "short">("long");
   const [sizeText, setSizeText] = useState("");
 
   const maxLeverage = 1e4 / config.marginRatioInitial;
-  const view = client ? marketView(client, config.marketIndex) : null;
+  const view = client ? marketView(client, config.marketIndex, nowSec) : null;
   const collateral = user ? user.getTotalCollateral().toNumber() / 1e6 : 0;
   const sizeUsd = parseUsd(sizeText);
   const preview =
     client && view && sizeText !== ""
-      ? previewTrade(client, user, config.marketIndex, view, side, sizeUsd, config.marginRatioInitial)
+      ? previewTrade(client, user, config.marketIndex, view, side, sizeUsd, config.marginRatioInitial, nowSec)
       : null;
   const leverage = collateral > 0 && sizeUsd > 0 ? Math.min(maxLeverage, sizeUsd / collateral) : 0;
   const invalidInput = sizeText !== "" && !(sizeUsd >= 0);
