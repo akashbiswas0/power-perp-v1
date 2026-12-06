@@ -36,12 +36,19 @@ export function describeTxError(error: unknown): TxFailure {
   if (/user rejected|rejected the request|request rejected|cancelled|canceled/i.test(text)) {
     return { cancelled: true, title: "Cancelled in wallet", detail: "" };
   }
+  if (/caused by account: encoded_vaa/i.test(text)) {
+    return {
+      cancelled: false,
+      title: "The price update expired",
+      detail: "The wallet approval took a while and the price update was closed first. Try again: each order gets a fresh price.",
+    };
+  }
   const code = text.match(/Error Code: (\w+)/)?.[1];
   if (code) {
     return {
       cancelled: false,
       title: "Transaction failed",
-      detail: DRIFT_ERRORS[code] ?? `Drift program error: ${code}.`,
+      detail: DRIFT_ERRORS[code] ?? `Program error: ${code}.`,
     };
   }
   if (/insufficient (funds|lamports)|debit an account but found no record of a prior credit/i.test(text)) {
@@ -72,7 +79,8 @@ export function describeTxError(error: unknown): TxFailure {
 export function isStalePriceFailure(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   const logs: string[] = (error as { logs?: string[] })?.logs ?? [];
-  return /UpdatesNotMonotonic|PlaceAndTakeOrderSuccessConditionFailed|AMM cannot fill/i.test(
+  // ...or the server already closed the price update's VAA account (a slow wallet approval)
+  return /UpdatesNotMonotonic|PlaceAndTakeOrderSuccessConditionFailed|AMM cannot fill|caused by account: encoded_vaa/i.test(
     `${message}\n${logs.join("\n")}`,
   );
 }
