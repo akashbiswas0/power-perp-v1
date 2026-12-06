@@ -3,7 +3,8 @@
 // trade SMOKE_USD of notional each against the AMM via placeAndTakePerpOrder.
 //
 //   CLUSTER=localnet yarn smoke:trade
-//   CLUSTER=devnet   yarn smoke:trade      (posts a fresh Pyth price first if PYTH_API_KEY is set)
+//   CLUSTER=devnet   yarn smoke:trade      (with PYTH_API_KEY: each order carries its own Pyth
+//                                          price update, see pyth-atomic.ts)
 import { Wallet as AnchorWallet } from '@coral-xyz/anchor';
 import {
 	BASE_PRECISION,
@@ -12,6 +13,7 @@ import {
 	DriftClient,
 	OracleSource,
 	PRICE_PRECISION,
+	PlaceAndTakeOrderSuccessCondition,
 	PositionDirection,
 	PublicKey,
 	QUOTE_PRECISION,
@@ -31,7 +33,9 @@ import {
 import { getOrCreateAssociatedTokenAccount, mintTo } from '@solana/spl-token';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { hermesClient, loadKeypair, postSolPrice } from './post-pyth-price';
+import type { HermesClient } from '@pythnetwork/hermes-client';
+import { hermesClient, loadKeypair } from './post-pyth-price';
+import { isStalePriceFailure, prepareAtomicPriceUpdate } from './pyth-atomic';
 
 const CLUSTER = process.env.CLUSTER ?? 'devnet';
 const ROOT = join(__dirname, '..');
@@ -61,21 +65,76 @@ function traderKeypair(name: string): Keypair {
 	return loadKeypair(path);
 }
 
+/**
+ * Market order against the AMM, FullFill: it fills completely or the transaction reverts.
+ * With Hermes, the order carries its own price update (pyth-atomic.ts) and is retried if a newer
+ * price landed between preparing the update and the order (Pyth's sponsor posts every ~40 s).
+ */
+async function placeAndTake(
+	drift: DriftClient,
+	connection: Connection,
+	trader: Keypair,
+	hermes: HermesClient | undefined,
+	orderParams: ReturnType<typeof getMarketOrderParams>
+): Promise<string> {
+	for (let attempt = 1; ; attempt++) {
+		const pre = hermes
+			? await prepareAtomicPriceUpdate(
+					connection,
+					new AnchorWallet(trader),
+					hermes,
+					trader.publicKey
+			  )
+			: undefined;
+		try {
+			const orderIx = await drift.getPlaceAndTakePerpOrderIx(
+				orderParams,
+				undefined,
+				undefined,
+				PlaceAndTakeOrderSuccessCondition.FullFill
+			);
+			const tx = await drift.buildTransaction(
+				pre ? [pre.instruction, orderIx] : [orderIx]
+			);
+			// Measure against the 1,232-byte limit (the SDK sets payer and blockhash again when sending).
+			const legacy = tx as Transaction;
+			legacy.feePayer = trader.publicKey;
+			legacy.recentBlockhash = (
+				await connection.getLatestBlockhash()
+			).blockhash;
+			const size = legacy.serialize({
+				requireAllSignatures: false,
+				verifySignatures: false,
+			}).length;
+			console.log(
+				`  order tx ${size} bytes${
+					pre ? ` (with price update, $${pre.price.toFixed(4)})` : ''
+				}`
+			);
+			const { txSig } = await drift.sendTransaction(tx, [], drift.opts);
+			return txSig;
+		} catch (e) {
+			if (attempt >= 3 || !isStalePriceFailure(e)) throw e;
+			console.log(`  attempt ${attempt}: a newer price landed first, retrying`);
+		} finally {
+			await pre?.close().catch(() => undefined);
+		}
+	}
+}
+
 async function main() {
 	const connection = new Connection(RPC_URL, 'confirmed');
 	const admin = loadKeypair(join(ROOT, 'keys', 'admin.json'));
 	const usdcMint = new PublicKey(deployment.usdcMint);
 	const oracle = new PublicKey(deployment.perpMarkets[MARKET_INDEX].oracle);
 
-	if (process.env.PYTH_API_KEY) {
-		await postSolPrice(connection, new AnchorWallet(admin), hermesClient());
-		console.log('posted a fresh SOL/USD price');
-	}
+	const hermes = process.env.PYTH_API_KEY ? hermesClient() : undefined;
 
 	const traders: {
 		name: string;
 		direction: PositionDirection;
 		drift: DriftClient;
+		kp: Keypair;
 	}[] = [];
 	for (const [name, direction] of [
 		['trader-a', PositionDirection.LONG],
@@ -102,6 +161,8 @@ async function main() {
 			connection,
 			wallet: new Wallet(kp),
 			programID: new PublicKey(deployment.programId),
+			// no lookup tables: the SDK's default is upstream Drift's devnet table, which isn't ours
+			marketLookupTables: [],
 			opts: { commitment: 'confirmed', preflightCommitment: 'confirmed' },
 			perpMarketIndexes: [MARKET_INDEX],
 			spotMarketIndexes: [0],
@@ -145,10 +206,10 @@ async function main() {
 			);
 		}
 		await drift.addUser(0);
-		traders.push({ name, direction, drift });
+		traders.push({ name, direction, drift, kp });
 	}
 
-	for (const { name, direction, drift } of traders) {
+	for (const { name, direction, drift, kp } of traders) {
 		await drift.fetchAccounts();
 		const index = drift.getOracleDataForPerpMarket(MARKET_INDEX).price;
 		const baseAssetAmount = new BN(SMOKE_USD)
@@ -157,7 +218,11 @@ async function main() {
 			.div(index)
 			.div(BASE_PRECISION.divn(10_000)) // round to the 0.0001-contract step size
 			.mul(BASE_PRECISION.divn(10_000));
-		const sig = await drift.placeAndTakePerpOrder(
+		const sig = await placeAndTake(
+			drift,
+			connection,
+			kp,
+			hermes,
 			getMarketOrderParams({
 				marketIndex: MARKET_INDEX,
 				direction,
