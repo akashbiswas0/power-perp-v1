@@ -1,23 +1,65 @@
 "use client";
 
+import { AlertCircleIcon } from "lucide-react";
+import { AccountPanel } from "@/components/account-panel";
+import { Header } from "@/components/header";
+import { MarketPanel } from "@/components/market-panel";
+import { PayoffChart } from "@/components/payoff-chart";
+import { PositionPanel } from "@/components/position-panel";
+import { PriceChart } from "@/components/price-chart";
 import { Providers } from "@/components/providers";
+import { TradeBox } from "@/components/trade-box";
+import { Button } from "@/components/ui/button";
 import { useDrift } from "@/lib/drift/provider";
 import type { AppConfig } from "@/lib/types";
+
+function ConnectionBanner() {
+  const { status, error, retry, config } = useDrift();
+  if (status !== "error") return null;
+  return (
+    <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-1">
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <AlertCircleIcon className="size-4 text-destructive" aria-hidden="true" />
+          Can&apos;t load the SOL² market from {config.rpcUrl}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {error}{" "}
+          {config.cluster === "localnet" && "Is the local validator running (scripts/start-localnet.sh)?"}
+        </p>
+      </div>
+      <Button variant="secondary" className="h-10" onClick={retry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
 
 export function Dashboard({ config }: { config: AppConfig }) {
   return (
     <Providers config={config}>
-      <Probe />
+      <div className="flex min-h-dvh flex-col">
+        <Header />
+        <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-4 py-4 md:px-6">
+          <ConnectionBanner />
+          <MarketPanel />
+          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+            <div className="flex min-w-0 flex-col gap-4">
+              <PriceChart />
+              <PositionPanel />
+            </div>
+            {/* Trade first on narrow screens. */}
+            <div className="order-first flex flex-col gap-4 lg:order-none">
+              <TradeBox />
+              <AccountPanel />
+              <PayoffChart />
+            </div>
+          </div>
+        </main>
+        <footer className="mx-auto w-full max-w-7xl px-4 pb-6 text-xs text-muted-foreground md:px-6">
+          Test market on a Drift v2 fork ({config.cluster}). Mock USDC, no real funds. Oracle: Pyth SOL/USD, squared on-chain.
+        </footer>
+      </div>
     </Providers>
-  );
-}
-
-function Probe() {
-  const { client, status, error } = useDrift();
-  const oracle = client?.getOracleDataForPerpMarket(0);
-  return (
-    <pre className="p-6 font-mono text-sm">
-      {status} {error ?? ""} index={oracle ? oracle.price.toNumber() / 1e6 : "--"}
-    </pre>
   );
 }
