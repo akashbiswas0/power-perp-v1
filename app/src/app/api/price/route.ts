@@ -1,5 +1,5 @@
 import { Connection, PublicKey } from "@solana/web3.js";
-import { getCluster, getRpcUrl, loadDeployment, loadFaucetKeypair } from "@/lib/server/env";
+import { getCluster, getServerRpcUrl, loadDeployment, loadFaucetKeypair } from "@/lib/server/env";
 import { hermesClient, keypairWallet, prepareAtomicPriceUpdate } from "@/lib/server/pyth-atomic";
 
 export type PriceUpdateInstructionJson = {
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   try {
     const cluster = getCluster();
     const deployment = loadDeployment(cluster);
-    const connection = new Connection(getRpcUrl(cluster, deployment), "confirmed");
+    const connection = new Connection(getServerRpcUrl(cluster, deployment), "confirmed");
     const { instruction, price, publishTime } = await prepareAtomicPriceUpdate(
       connection,
       keypairWallet(loadFaucetKeypair()),
