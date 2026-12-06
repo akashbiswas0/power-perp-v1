@@ -45,6 +45,8 @@ type DriftContextValue = {
   /** Bumps every second and after each action so components re-read client state. */
   tick: number;
   slot: number | null;
+  /** Chain unix time (s): wall clock + the measured cluster offset. */
+  nowSec: number;
   wallet: PublicKey | null;
   /** null while checking; false until the first deposit creates the Drift account. */
   hasAccount: boolean | null;
@@ -93,15 +95,23 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     walletRef.current = anchorWallet;
   }, [anchorWallet]);
 
-  const [client, setClient] = useState<DriftClient | null>(null);
-  const [status, setStatus] = useState<DriftContextValue["status"]>("connecting");
-  const [error, setError] = useState<string | null>(null);
+  // State is keyed by the wallet (and retry attempt) it belongs to, and status / hasAccount /
+  // balances are derived during render: switching wallets never shows the previous wallet's
+  // values, and actions never run on a client built for another wallet.
   const [attempt, setAttempt] = useState(0);
+  const key = `${walletKey ?? "-"}:${attempt}`;
+  const [current, setCurrent] = useState<{
+    client: DriftClient;
+    key: string;
+    hasAccount: boolean | null;
+  } | null>(null);
+  const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const [tick, setTick] = useState(0);
-  const [hasAccount, setHasAccount] = useState<boolean | null>(null);
-  const [balances, setBalances] = useState<Balances>({ sol: null, usdc: null });
+  const [balanceState, setBalanceState] = useState<({ wallet: string } & Balances) | null>(null);
   const [pending, setPending] = useState<ActionKind | null>(null);
   const [slot, setSlot] = useState<number | null>(null);
+  const [clockOffset, setClockOffset] = useState(0);
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
   const loaderRef = useRef<BulkAccountLoader | null>(null);
   const currentRef = useRef<DriftClient | null>(null);
 
@@ -144,9 +154,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
       skipLoadUsers: true,
     });
 
-    setStatus("connecting");
-    setError(null);
-    setHasAccount(null);
+    const clientKey = `${walletKey ?? "-"}:${attempt}`;
     let adopted = false;
     (async () => {
       try {
@@ -168,15 +176,12 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
         adopted = true;
         const previous = currentRef.current;
         currentRef.current = next;
-        setHasAccount(owner ? exists : null);
-        setClient(next);
-        setStatus("ready");
+        setCurrent({ client: next, key: clientKey, hasAccount: owner ? exists : null });
         if (previous && previous !== next) void previous.unsubscribe();
       } catch (e) {
         void next.unsubscribe();
         if (disposed) return;
-        setStatus("error");
-        setError(e instanceof Error ? e.message : String(e));
+        setFailure({ key: clientKey, message: e instanceof Error ? e.message : String(e) });
       }
     })();
 
@@ -189,20 +194,47 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
   // Unsubscribe whichever client is current when the provider unmounts.
   useEffect(() => () => void currentRef.current?.unsubscribe(), []);
 
+  const client = current?.client ?? null;
+  const ready = current !== null && current.key === key;
+  const status: DriftContextValue["status"] = ready ? "ready" : failure?.key === key ? "error" : "connecting";
+  const error = failure?.key === key ? failure.message : null;
+  const hasAccount = ready ? current.hasAccount : null;
+  const balances: Balances =
+    balanceState && balanceState.wallet === walletKey
+      ? { sol: balanceState.sol, usdc: balanceState.usdc }
+      : { sol: null, usdc: null };
+
   useEffect(() => {
     if (!client) return;
     const id = setInterval(() => {
       setSlot(loaderRef.current?.mostRecentSlot ?? null);
+      setNowSec(Math.floor(Date.now() / 1000 + clockOffset));
       setTick((t) => t + 1);
     }, 1_000);
     return () => clearInterval(id);
-  }, [client]);
+  }, [client, clockOffset]);
+
+  // Funding windows run on chain time; measure its offset from the wall clock every 30 s.
+  useEffect(() => {
+    let stopped = false;
+    const sync = async () => {
+      try {
+        const chainTime = await connection.getBlockTime(await connection.getSlot());
+        if (chainTime && !stopped) setClockOffset(chainTime - Date.now() / 1000);
+      } catch {
+        // keep the last offset
+      }
+    };
+    void sync();
+    const id = setInterval(() => void sync(), 30_000);
+    return () => {
+      stopped = true;
+      clearInterval(id);
+    };
+  }, [connection]);
 
   const refreshBalances = useCallback(async () => {
-    if (!walletKey) {
-      setBalances({ sol: null, usdc: null });
-      return;
-    }
+    if (!walletKey) return;
     const owner = new PublicKey(walletKey);
     const ata = getAssociatedTokenAddressSync(usdcMint, owner);
     const [lamports, usdc] = await Promise.all([
@@ -212,13 +244,16 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
         .then((r) => Number(r.value.uiAmountString ?? 0))
         .catch((e: Error) => (/could not find account|invalid param/i.test(e.message) ? 0 : null)),
     ]);
-    setBalances({ sol: lamports === null ? null : lamports / LAMPORTS_PER_SOL, usdc });
+    setBalanceState({ wallet: walletKey, sol: lamports === null ? null : lamports / LAMPORTS_PER_SOL, usdc });
   }, [connection, usdcMint, walletKey]);
 
   useEffect(() => {
-    void refreshBalances();
+    const first = setTimeout(() => void refreshBalances(), 0);
     const id = setInterval(() => void refreshBalances(), 5_000);
-    return () => clearInterval(id);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
   }, [refreshBalances]);
 
   const run = useCallback(
@@ -270,11 +305,12 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
   );
 
   const requireClient = useCallback((): DriftClient => {
-    if (!client || !walletKey) {
-      throw new UserFacingError("Connect a wallet", "Connect a wallet to continue.");
+    if (!walletKey) throw new UserFacingError("Connect a wallet", "Connect a wallet to continue.");
+    if (!current || current.key !== key) {
+      throw new UserFacingError("Still loading", "Your Drift account is still loading. Try again in a moment.");
     }
-    return client;
-  }, [client, walletKey]);
+    return current.client;
+  }, [current, key, walletKey]);
 
   /** Push a fresh Hermes price into the oracle before an AMM fill (server holds the API key). */
   const postFreshPrice = useCallback(async () => {
@@ -325,7 +361,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
           if (c.hasUser()) return c.deposit(amount, 0, ata);
           // First deposit: create the Drift user (and user stats) account in the same transaction.
           const [signature] = await c.initializeUserAccountAndDepositCollateral(amount, ata, 0, 0);
-          setHasAccount(true);
+          setCurrent((cur) => (cur && cur.client === c ? { ...cur, hasAccount: true } : cur));
           return signature;
         },
       );
@@ -415,6 +451,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     client,
     tick,
     slot,
+    nowSec,
     wallet: walletKey ? new PublicKey(walletKey) : null,
     hasAccount,
     user,
