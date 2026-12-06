@@ -198,7 +198,11 @@ async function main() {
 	const sig = await sendAndConfirmTransaction(connection, deployTx, [admin, program], { commitment: 'confirmed' });
 	console.log(`deployed: ${sig}`);
 	const pd = await connection.getAccountInfo(programData);
-	console.log(`program data ${programData.toBase58()}: ${pd?.data.length.toLocaleString()} bytes, ${((pd?.lamports ?? 0) / 1e9).toFixed(4)} SOL`);
+	const onChain = pd?.data.subarray(45, 45 + elf.length); // ProgramData header is 45 bytes
+	if (!onChain?.equals(elf)) throw new Error('deployed program bytes differ from the file');
+	console.log(
+		`program data ${programData.toBase58()}: ${pd!.data.length.toLocaleString()} bytes, ${(pd!.lamports / 1e9).toFixed(4)} SOL; bytes match the file (sha256 ${sha(onChain)}…)`
+	);
 }
 
 main().catch((e) => {
