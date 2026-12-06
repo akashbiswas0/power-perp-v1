@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { getCluster, getServerRpcUrl, loadDeployment } from "@/lib/server/env";
+import { getCluster, getServerRpcUrl, loadDeployment, rpcProxyEnabled } from "@/lib/server/env";
 
 /**
  * POST /api/rpc → JSON-RPC proxy to SERVER_RPC_URL (e.g. Helius), so browsers get the provider's
@@ -33,6 +33,9 @@ const ALLOWED = new Set([
 
 export async function POST(request: Request) {
   await connection();
+  // Only when browsers are actually pointed here (devnet, SERVER_RPC_URL set, no RPC_URL). Public
+  // hosts set RPC_URL, so the provider key's quota isn't open to anyone who finds this route.
+  if (!rpcProxyEnabled()) return Response.json({ error: "not found" }, { status: 404 });
   const body = await request.text();
   let calls: { method?: unknown }[];
   try {
