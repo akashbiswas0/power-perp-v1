@@ -4,9 +4,12 @@
 //   CLUSTER=devnet yarn e2e:record --label open           one snapshot
 //   CLUSTER=devnet yarn e2e:record --watch-funding 2      a snapshot at every funding update (and every
 //                                                         10 minutes) until 2 updates, then exit
+//   CLUSTER=devnet yarn e2e:record --events               the program's own records for the wallets (fills,
+//                                                         funding payments, PnL settlements) and the market's
+//                                                         funding rate updates → docs/e2e/events.jsonl
 //
-// Wallets: E2E_A / E2E_B keypair files (default keys/e2e-a.json, keys/e2e-b.json); only their public
-// keys are used.
+// Wallets: E2E_A / E2E_B keypair files (default keys/e2e-a.json, keys/e2e-b.json), plus E2E_C
+// (default keys/e2e-c.json) when it exists; only their public keys are used.
 import {
 	BASE_PRECISION,
 	BulkAccountLoader,
@@ -23,9 +26,10 @@ import {
 	calculateEntryPrice,
 	calculateReservePrice,
 	getUserAccountPublicKeySync,
+	parseLogs,
 } from '@drift-labs/sdk';
 import { Connection, Keypair } from '@solana/web3.js';
-import { appendFileSync, mkdirSync, readFileSync } from 'fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { loadKeypair } from './post-pyth-price';
 
@@ -136,6 +140,84 @@ async function snapshot(
 	);
 }
 
+// --- on-chain event records (fills, funding payments, PnL settlements, funding rate updates) -------
+const EVENTS_OUT = join(OUT_DIR, 'events.jsonl');
+const plain = (v: unknown): unknown => {
+	if (v === null || v === undefined) return v;
+	if (v instanceof PublicKey) return v.toBase58();
+	if (typeof v === 'object' && 'toArrayLike' in (v as object)) return (v as Num).toString(); // BN
+	if (Array.isArray(v)) return v.map(plain);
+	if (typeof v === 'object') {
+		const keys = Object.keys(v as object);
+		// Anchor enums decode as { variant: {} }
+		if (keys.length === 1 && JSON.stringify((v as Record<string, unknown>)[keys[0]]) === '{}') return keys[0];
+		return Object.fromEntries(keys.map((k) => [k, plain((v as Record<string, unknown>)[k])]));
+	}
+	return v;
+};
+
+async function eventsFor(connection: Connection, drift: DriftClient, signatures: string[]) {
+	const out: { signature: string; slot: number; blockTime: number | null; name: string; data: unknown }[] = [];
+	for (const signature of signatures) {
+		const tx = await connection.getTransaction(signature, {
+			commitment: 'confirmed',
+			maxSupportedTransactionVersion: 0,
+		});
+		if (!tx?.meta?.logMessages || tx.meta.err) continue;
+		for (const e of parseLogs(drift.program, tx.meta.logMessages, drift.program.programId.toBase58())) {
+			out.push({ signature, slot: tx.slot, blockTime: tx.blockTime ?? null, name: e.name, data: plain(e.data) });
+		}
+	}
+	return out;
+}
+
+async function recordEvents(connection: Connection, drift: DriftClient, wallets: Tracked[]) {
+	const programId = drift.program.programId;
+	const records: unknown[] = [];
+	let firstTime = Infinity;
+	for (const w of wallets) {
+		const userKey = getUserAccountPublicKeySync(programId, w.authority, 0);
+		const sigs = (await connection.getSignaturesForAddress(userKey, { limit: 100 }, 'confirmed')).reverse();
+		for (const s of sigs) if (s.blockTime) firstTime = Math.min(firstTime, s.blockTime);
+		const userBase58 = userKey.toBase58();
+		for (const r of await eventsFor(connection, drift, sigs.map((s) => s.signature))) {
+			const d = r.data as Record<string, unknown>;
+			const mine = d.user === userBase58 || d.taker === userBase58 || d.maker === userBase58;
+			if (mine && ['OrderActionRecord', 'FundingPaymentRecord', 'SettlePnlRecord', 'DepositRecord'].includes(r.name)) {
+				if (r.name === 'OrderActionRecord' && d.action !== 'fill') continue;
+				records.push({ wallet: w.name, ...r });
+			}
+		}
+	}
+	// funding rate updates since the wallets' first transaction: only transactions near each update
+	const marketKey = new PublicKey(deployment.perpMarkets[MARKET_INDEX].address);
+	const updates = new Set<number>();
+	for (const line of readFileSync(OUT, 'utf8').trim().split('\n')) {
+		const ts = JSON.parse(line).funding.lastTs as number;
+		if (ts >= firstTime - 3600) updates.add(ts);
+	}
+	let before: string | undefined;
+	const near: string[] = [];
+	const oldest = Math.min(...updates) - 60;
+	for (let page = 0; page < 20; page++) {
+		const sigs = await connection.getSignaturesForAddress(marketKey, { limit: 1000, before }, 'confirmed');
+		if (sigs.length === 0) break;
+		for (const s of sigs) {
+			if (s.blockTime && [...updates].some((u) => Math.abs(s.blockTime - u) <= 5)) near.push(s.signature);
+		}
+		before = sigs[sigs.length - 1].signature;
+		if ((sigs[sigs.length - 1].blockTime ?? 0) < oldest) break;
+	}
+	for (const r of await eventsFor(connection, drift, near.reverse())) {
+		if (r.name === 'FundingRateRecord') records.push({ wallet: null, ...r });
+	}
+	mkdirSync(OUT_DIR, { recursive: true });
+	writeFileSync(EVENTS_OUT, records.map((r) => JSON.stringify(r)).join('\n') + '\n');
+	const count: Record<string, number> = {};
+	for (const r of records as { name: string }[]) count[r.name] = (count[r.name] ?? 0) + 1;
+	console.log(`wrote ${records.length} events to docs/e2e/events.jsonl:`, count);
+}
+
 async function main() {
 	const connection = new Connection(RPC_URL, 'confirmed');
 	const loader = new BulkAccountLoader(connection, 'confirmed', 0);
@@ -162,10 +244,14 @@ async function main() {
 	const pythPull = new PythPullClient(connection);
 
 	const wallets: Tracked[] = [];
-	for (const [name, file] of [
+	const files: [string, string][] = [
 		['A', process.env.E2E_A ?? join(ROOT, 'keys', 'e2e-a.json')],
 		['B', process.env.E2E_B ?? join(ROOT, 'keys', 'e2e-b.json')],
-	]) {
+	];
+	// optional third wallet: the extra long that makes longs outnumber shorts (mark > index)
+	const fileC = process.env.E2E_C ?? join(ROOT, 'keys', 'e2e-c.json');
+	if (existsSync(fileC)) files.push(['C', fileC]);
+	for (const [name, file] of files) {
 		const authority = loadKeypair(file).publicKey;
 		const userAccountPublicKey = getUserAccountPublicKeySync(programId, authority, 0);
 		if (!(await connection.getAccountInfo(userAccountPublicKey))) {
@@ -181,7 +267,9 @@ async function main() {
 	}
 
 	const watch = arg('--watch-funding');
-	if (!watch) {
+	if (process.argv.includes('--events')) {
+		await recordEvents(connection, drift, wallets);
+	} else if (!watch) {
 		await snapshot(arg('--label') ?? 'manual', connection, drift, pythPull, wallets);
 	} else {
 		const target = Number(watch);
