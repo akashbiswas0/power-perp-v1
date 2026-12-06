@@ -4,16 +4,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  // Route handlers load the Drift and Pyth SDKs with Node's require instead of bundling them,
-  // the same way scripts/ runs them. They are Node-only and large.
-  // Anchor too: its ESM build omits the Node-only Wallet the price route signs with.
-  serverExternalPackages: [
-    "@coral-xyz/anchor",
-    "@drift-labs/sdk",
-    "@pythnetwork/pyth-solana-receiver",
-    "@pythnetwork/solana-utils",
-    "@pythnetwork/hermes-client",
-  ],
+  // Route handlers load the Drift SDK with Node's require instead of bundling it, the same way
+  // scripts/ runs it. (The Pyth packages stay bundled: loaded natively, their ESM build imports
+  // jito-ts paths without extensions, which Node's ESM resolver rejects.)
+  serverExternalPackages: ["@drift-labs/sdk"],
   turbopack: {
     // Pin the root to app/: auto-detection picks the repo root (Drift's yarn.lock), and dev mode
     // would then watch target/ and the local validator ledger.
