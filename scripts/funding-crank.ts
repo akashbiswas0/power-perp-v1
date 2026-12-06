@@ -68,6 +68,8 @@ async function main() {
 		connection,
 		wallet: new Wallet(keeper),
 		programID: new PublicKey(deployment.programId),
+		// no lookup tables: the SDK's default is upstream Drift's devnet table, which isn't ours
+		marketLookupTables: [],
 		opts: { commitment: 'confirmed', preflightCommitment: 'confirmed' },
 		perpMarketIndexes: [MARKET_INDEX],
 		spotMarketIndexes: [0],
