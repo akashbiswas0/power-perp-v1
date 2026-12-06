@@ -21,7 +21,10 @@ import {
 	getRandomTreasuryId,
 	getTreasuryPda,
 } from '@pythnetwork/pyth-solana-receiver/address';
-import { TransactionBuilder, sendTransactions } from '@pythnetwork/solana-utils';
+import {
+	TransactionBuilder,
+	sendTransactions,
+} from '@pythnetwork/solana-utils';
 import { Connection, PublicKey, TransactionInstruction } from '@solana/web3.js';
 import { SHARD_ID, SOL_USD_FEED_ID } from './post-pyth-price';
 
