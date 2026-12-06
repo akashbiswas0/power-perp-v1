@@ -35,9 +35,9 @@ export async function GET(request: Request) {
   }
 }
 
-/** Pyth points where the server has no sample within half a grid step, merged in time order. */
+/** Pyth points where the server has no sample of its own within 30 s (it samples every 10 s), merged in time order. */
 function fillGaps(backfill: HistoryPoint[], sampled: HistoryPoint[]): HistoryPoint[] {
-  const half = 7.5 * 60_000;
+  const half = 30_000;
   const out: HistoryPoint[] = [];
   let j = 0;
   for (const p of backfill) {
