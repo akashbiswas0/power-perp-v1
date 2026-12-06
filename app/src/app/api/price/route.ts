@@ -18,12 +18,16 @@ export type PriceUpdateInstructionJson = {
  * POST /api/price { payer } → a Pyth push-oracle updatePriceFeed instruction (payer = the
  * trader, its only signer) carrying the latest Hermes SOL/USD price, for the trader's order
  * transaction. The server posts and verifies the VAA with its faucet key; PYTH_API_KEY stays here.
- * The VAA account is closed CLOSE_AFTER_MS after the response (after(): the host keeps the function
- * alive for it), which leaves the order plenty of time to land.
+ * The VAA account is closed CLOSE_AFTER_MS after the response, scheduled with after() (the host
+ * keeps the function alive for it): enough time for a person to approve the order in their wallet.
+ * On hosts with a time limit, the close still runs at least CLOSE_MARGIN_MS before maxDuration.
+ * A slower approval fails cleanly and the UI retries once with a fresh price.
  */
-const CLOSE_AFTER_MS = 30_000;
-export const maxDuration = 60;
+const CLOSE_AFTER_MS = 90_000;
+const CLOSE_MARGIN_MS = 30_000;
+export const maxDuration = 300;
 export async function POST(request: Request) {
+  const started = Date.now();
   const apiKey = process.env.PYTH_API_KEY;
   if (!apiKey) {
     return Response.json(
@@ -67,7 +71,9 @@ export async function POST(request: Request) {
       payer,
     );
     after(async () => {
-      await new Promise((resolve) => setTimeout(resolve, CLOSE_AFTER_MS));
+      const latest = started + maxDuration * 1000 - CLOSE_MARGIN_MS;
+      const wait = Math.max(0, Math.min(Date.now() + CLOSE_AFTER_MS, latest) - Date.now());
+      await new Promise((resolve) => setTimeout(resolve, wait));
       await close();
     });
     const body: PriceUpdateInstructionJson = {

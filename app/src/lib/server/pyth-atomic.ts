@@ -62,16 +62,6 @@ export async function prepareAtomicPriceUpdate(
   const { vaa, updates } = parseAccumulatorUpdateData(Buffer.from(latest.binary.data[0], "base64"));
   const { postInstructions, encodedVaaAddress, closeInstructions } =
     await receiver.buildPostEncodedVaaInstructions(vaa);
-  await sendTransactions(
-    await TransactionBuilder.batchIntoVersionedTransactions(
-      serverWallet.publicKey,
-      connection,
-      postInstructions,
-      { computeUnitPriceMicroLamports: 0 },
-    ),
-    connection,
-    serverWallet,
-  );
 
   const close = async () => {
     try {
@@ -86,6 +76,24 @@ export async function prepareAtomicPriceUpdate(
       console.error("[price] closing encoded VAA failed", e);
     }
   };
+
+  try {
+    await sendTransactions(
+      await TransactionBuilder.batchIntoVersionedTransactions(
+        serverWallet.publicKey,
+        connection,
+        postInstructions,
+        { computeUnitPriceMicroLamports: 0 },
+      ),
+      connection,
+      serverWallet,
+    );
+  } catch (e) {
+    // Posting takes several transactions and the first creates the VAA account: if a later one
+    // fails, close what was created so its rent isn't stranded.
+    await close();
+    throw e;
+  }
 
   const update = updates[0]; // one feed was requested
   const feedId = parsePriceFeedMessage(update.message).feedId;
