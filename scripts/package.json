@@ -3,12 +3,22 @@
 	"version": "0.0.0",
 	"private": true,
 	"license": "Apache-2.0",
-	"description": "Devnet scripts for the SOL² power perp. Uses the locally built SDK in ../sdk (link:), never the npm @drift-labs/sdk.",
+	"description": "Devnet scripts for the SOL\u00b2 power perp. Uses the locally built SDK in ../sdk (link:), never the npm @drift-labs/sdk.",
 	"scripts": {
-		"smoke:sdk": "tsx smoke-sdk.ts"
+		"smoke:sdk": "tsx smoke-sdk.ts",
+		"post:price": "tsx --env-file-if-exists=.env post-pyth-price.ts",
+		"setup": "tsx --env-file-if-exists=.env devnet-setup.ts",
+		"crank": "tsx --env-file-if-exists=.env funding-crank.ts",
+		"liquidator": "tsx --env-file-if-exists=.env liquidator.ts",
+		"smoke:trade": "tsx --env-file-if-exists=.env smoke-trade.ts"
 	},
 	"dependencies": {
+		"@coral-xyz/anchor": "0.29.0",
 		"@drift-labs/sdk": "link:../sdk",
+		"@pythnetwork/hermes-client": "3.1.0",
+		"@pythnetwork/pyth-solana-receiver": "0.17.0",
+		"@pythnetwork/solana-utils": "0.8.0",
+		"@solana/spl-token": "0.4.13",
 		"@solana/web3.js": "1.98.0"
 	},
 	"devDependencies": {
@@ -16,5 +26,8 @@
 	},
 	"engines": {
 		"node": "^24.0.0"
+	},
+	"resolutions": {
+		"@solana/web3.js": "1.98.0"
 	}
 }
