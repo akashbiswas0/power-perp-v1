@@ -1,0 +1,222 @@
+"use client";
+
+import { useWalletModal } from "@solana/wallet-adapter-react-ui";
+import { Loader2Icon } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Num } from "@/components/num";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
+import { parseUsd } from "@/lib/amount";
+import { useDrift } from "@/lib/drift/provider";
+import { marketView, previewTrade } from "@/lib/drift/views";
+import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right">{children}</dd>
+    </div>
+  );
+}
+
+export function TradeBox() {
+  const { client, user, config, wallet, hasAccount, pending, trade } = useDrift();
+  const { setVisible } = useWalletModal();
+  const [side, setSide] = useState<"long" | "short">("long");
+  const [sizeText, setSizeText] = useState("");
+
+  const maxLeverage = 1e4 / config.marginRatioInitial;
+  const view = client ? marketView(client, config.marketIndex, user) : null;
+  const collateral = user ? user.getTotalCollateral().toNumber() / 1e6 : 0;
+  const sizeUsd = parseUsd(sizeText);
+  const preview =
+    client && view && sizeText !== ""
+      ? previewTrade(client, user, config.marketIndex, view, side, sizeUsd, config.marginRatioInitial)
+      : null;
+  const leverage = collateral > 0 && sizeUsd > 0 ? Math.min(maxLeverage, sizeUsd / collateral) : 0;
+  const invalidInput = sizeText !== "" && !(sizeUsd >= 0);
+  const busy = pending === "trade";
+  const canSubmit = Boolean(preview && !preview.error && preview.contracts > 0 && !busy);
+  const notional = preview ? preview.contracts * (preview.entry ?? view?.index ?? 0) : 0;
+  const sideLabel = side === "long" ? "Long" : "Short";
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!wallet) return setVisible(true);
+    if (!canSubmit || !preview) return;
+    const label = `${sideLabel} ${formatNumber(notional, { type: "fiat_value", context: "detailed" }).display} of SOL²`;
+    if (await trade(side, preview.base, label)) setSizeText("");
+  }
+
+  let blocker: string | null = null;
+  if (!wallet) blocker = null;
+  else if (hasAccount === false) blocker = "Deposit USDC below to open your account first.";
+  else if (invalidInput) blocker = "Enter the size as a number, e.g. 1000.";
+  else if (preview?.error) blocker = preview.error;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Trade SOL²</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-4" onSubmit={onSubmit} noValidate>
+          <div role="group" aria-label="Side" className="grid grid-cols-2 gap-2">
+            {(["long", "short"] as const).map((s) => (
+              <Button
+                key={s}
+                type="button"
+                variant={side === s ? "default" : "outline"}
+                aria-pressed={side === s}
+                onClick={() => setSide(s)}
+                className={cn(
+                  "h-10",
+                  side === s &&
+                    (s === "long"
+                      ? "bg-emerald-500 text-emerald-950 hover:bg-emerald-400"
+                      : "bg-red-500 text-red-950 hover:bg-red-400"),
+                )}
+              >
+                {s === "long" ? "Long" : "Short"}
+              </Button>
+            ))}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="trade-size">Size (USD notional)</Label>
+            <div className="relative">
+              <Input
+                id="trade-size"
+                name="size"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="1000"
+                value={sizeText}
+                onChange={(e) => setSizeText(e.target.value)}
+                aria-invalid={invalidInput || Boolean(preview?.error) || undefined}
+                aria-describedby="trade-size-help"
+                className="h-10 pr-12 font-mono tabular-nums"
+              />
+              <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+                USD
+              </span>
+            </div>
+            <p id="trade-size-help" className="text-xs text-muted-foreground">
+              {preview && preview.contracts > 0 ? (
+                <>
+                  ≈ <Num value={preview.contracts} type="token_amount" context="detailed" tokenPriceUsd={view?.index} /> contracts
+                  {user && (
+                    <>
+                      {" · max "}
+                      <Num value={preview.maxNotional} type="fiat_value" context="detailed" />
+                    </>
+                  )}
+                </>
+              ) : (
+                "1 contract = 1 unit of the SOL² index"
+              )}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between">
+              <Label id="trade-leverage-label">Leverage</Label>
+              <span className="font-mono text-sm tabular-nums">
+                {formatNumber(leverage, { type: "ratio" }).display}
+              </span>
+            </div>
+            <Slider
+              min={0}
+              max={maxLeverage}
+              step={0.1}
+              value={[leverage]}
+              disabled={!user || collateral <= 0}
+              thumbLabel="Leverage"
+              valueText={(v) => `${v.toFixed(1)}x leverage`}
+              onValueChange={(v) => {
+                const lev = Array.isArray(v) ? v[0] : v;
+                setSizeText(lev > 0 ? (lev * collateral).toFixed(2) : "");
+              }}
+              className="py-2"
+            />
+            <p className="text-xs text-muted-foreground">
+              Size ÷ collateral ({formatNumber(collateral, { type: "stable_value", context: "detailed" }).display}). Max{" "}
+              {maxLeverage}x (20% initial margin).
+            </p>
+          </div>
+
+          <dl className="space-y-1.5 rounded-lg border border-border p-3 text-xs" aria-label="Order estimate">
+            <Row label="Est. entry price">
+              <Num value={preview?.entry} type="token_price" context="detailed" />
+              {preview?.vsIndexPct != null && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  (<Num value={preview.vsIndexPct} type="percent" decimals={3} sign="always" /> vs index)
+                </span>
+              )}
+            </Row>
+            <Row label={`Taker fee (${view ? (view.takerFee * 100).toFixed(2) : "--"}%)`}>
+              <Num value={preview?.entry ? preview.fee : null} type="fiat_value" context="detailed" />
+            </Row>
+            <Row label="Initial margin">
+              <Num value={preview?.entry ? preview.margin : null} type="fiat_value" context="detailed" />
+            </Row>
+            <Row label="Liquidation price">
+              <Num value={preview?.liqPrice} type="token_price" context="detailed" />
+              {preview?.liqPrice ? (
+                <span className="text-muted-foreground">
+                  {" "}
+                  (SOL <Num value={Math.sqrt(preview.liqPrice)} type="token_price" context="detailed" />)
+                </span>
+              ) : null}
+            </Row>
+            <Row label="Account leverage after">
+              <Num value={preview?.leverageAfter} type="ratio" />
+            </Row>
+          </dl>
+
+          {blocker && (
+            <p id="trade-blocker" className="text-xs text-destructive" role="status">
+              {blocker}
+            </p>
+          )}
+
+          <Button
+            type="submit"
+            size="lg"
+            className="h-10 w-full"
+            disabled={Boolean(wallet) && !canSubmit}
+            aria-busy={busy || undefined}
+            aria-describedby={blocker ? "trade-blocker" : undefined}
+          >
+            {busy ? (
+              <>
+                <Loader2Icon className="animate-spin" aria-hidden="true" />
+                Placing order…
+              </>
+            ) : !wallet ? (
+              "Connect wallet"
+            ) : preview && preview.contracts > 0 ? (
+              `${sideLabel} ${formatNumber(notional, { type: "fiat_value", context: "detailed" }).display}`
+            ) : (
+              `Enter a size to ${side === "long" ? "go long" : "go short"}`
+            )}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Market order filled at once against Drift&apos;s AMM (place-and-take).
+            {config.pricePosting ? " A fresh Pyth price is posted first." : ""}
+          </p>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
