@@ -1,0 +1,35 @@
+{
+  "cluster": "devnet",
+  "rpcUrl": "https://api.devnet.solana.com",
+  "programId": "7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX",
+  "admin": "CX2w5FyZrVRsVL6cMs9qZ8Qv5MS3Px7RgEQq3pfA4AgG",
+  "usdcMint": "CA7kGeJwHV3hUy7zAVUGWG4gkT8LKBhN5ZXDpNUfvvF6",
+  "faucet": "JBpubfyo9Kqn1axC9cTb7NDRHjDPmdudvVBGQvt3oa6D",
+  "state": "vUYT7AjSHxSKCaRh5NpExPCt13qqGiqpmiUzGViRJnD",
+  "spotMarkets": {
+    "0": {
+      "symbol": "USDC",
+      "address": "4c29KjUZYEyQYA53KtaGrbTgyVFzmq8kRDy6AnBKibzg",
+      "vault": "4e9ohDsQxKwVXBb2bK9YA1E7FmBYcF2KpALVb378qYKn"
+    }
+  },
+  "perpMarkets": {
+    "0": {
+      "name": "SOL²-PERP",
+      "address": "FS4QfWLqW4GN9YgMfLGNUUUq15bG7kpbhUBk4XTu2v98",
+      "oracle": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+      "oracleSource": "pythPullSquared",
+      "pythFeedId": "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+      "pythShardId": 0,
+      "fundingPeriodSeconds": 3600,
+      "marginRatioInitial": 2000,
+      "marginRatioMaintenance": 1000,
+      "contractTier": "speculative",
+      "sqrtK": "1000000000000",
+      "pegMultiplier": "3585019816",
+      "curveUpdateIntensity": 100,
+      "oracleSlotDelayOverride": 30
+    }
+  },
+  "updatedAt": "2026-12-06T10:23:48.774Z"
+}
