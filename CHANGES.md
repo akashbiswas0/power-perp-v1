@@ -236,3 +236,61 @@ Kept:
 `test-scripts/run-power-perp-tests.sh` also gets a fix for a Phase 4 regression. The SBPF v3 build needs `ahash` 0.8.11, which the pinned Solana 1.16 toolchain this runner builds with can't compile: it uses `BuildHasher::hash_one`. The runner now builds its test binary with `ahash` 0.8.6, then restores `Cargo.lock` exactly, even if the build fails.
 
 Verified after the cleanup: `test-scripts/run-power-perp-tests.sh` in full: a fresh build of every program in the workspace, then the 5 SOL² bankrun tests, all passing, with `Cargo.lock` byte-identical afterwards. The Rust workspace still resolves (7 members) and the app lints clean.
+
+## Landing page and hosting
+
+| File | Change | Why |
+|---|---|---|
+| `app/src/app/(marketing)/` (new), `app/src/components/landing/` (new), `app/public/landing/` (new) | Landing page at `/`: live SOL² index panel, payoff chart, how it works, market specs, devnet guide | Explains the product before the trading screen |
+| `app/src/app/(trade)/` (new) | The trading app moves to `/trade`, with its own dark layout. `APP_PATH` in the e2e scripts | Two root layouts: light landing page, dark app |
+| `app/src/app/api/history/route.ts`, `app/src/lib/server/history.ts`, `app/src/components/price-chart.tsx` | `?points=N` downsampling. Sampling happens on request where no timer runs. The chart states its real span | Serverless functions don't keep timers; the landing page and chart need small payloads |
+| `app/src/lib/server/env.ts`, `app/next.config.ts`, `app/vercel.json` (new), `.vercelignore` (new), `app/package.json` | Configuration from environment variables (`DEPLOYMENT_JSON`, `FAUCET_SECRET_KEY`). Vercel build (SDK first, tracing root, Node 24). Upload whitelist | Hosting on Vercel at https://sol2-perp.vercel.app |
+| `app/src/app/api/{faucet,price,rpc}/route.ts`, `app/src/lib/server/rate-limit.ts` (new) | With `PUBLIC_DEPLOYMENT=1`: per-visitor limits on the faucet and on price posts, a faucet balance cap, and price posts only for wallets that have an account. The RPC proxy answers only where browsers use it | The public site spends the faucet's devnet SOL and the server's API quotas |
+| `scripts/fund-fee-pool.ts` (new) | Admin deposit into the market's AMM fee pool | See Phase 6: the pool ran dry and stopped re-pegs and funding |
+
+Fixes from a code review of `app/src`:
+
+| File | Change | Why |
+|---|---|---|
+| `app/src/app/api/price/route.ts`, `app/src/lib/server/pyth-atomic.ts` | Posted price accounts close 90 s after the response, inside a 300 s budget that always leaves time for the close. A post that fails partway is closed too | 30 s was shorter than a slow wallet approval; a cut-off close or a partial post stranded the account's rent |
+| `app/src/lib/tx.ts` | An order whose price update was already closed retries once with a fresh price and says what happened | It failed with no retry and was reported as a program error |
+| `app/src/lib/drift/provider.tsx`, `app/src/components/{trade-box,position-panel,account-panel}.tsx` | One transaction at a time; amounts above 2^53 base units are rejected with a message | A shared pending flag allowed double submits; huge amounts threw silently |
+| `app/src/app/api/rpc/route.ts` | Every batch entry is checked; 502 when the upstream is unreachable | A `[null]` batch slipped past the allowlist |
+| `app/src/components/price-chart.tsx`, `app/src/app/api/faucet/route.ts`, `app/src/lib/server/{rate-limit,history}.ts` | The chart requests a downsampled history. Failed faucet calls don't count against the limit. The cooldown map is pruned. One history refresh runs at a time | Bandwidth, fairness and memory |
+
+Verified on production (Vercel):
+- **Pages and APIs:** the landing page, `/trade` and the APIs load, with no browser errors.
+- **RPC proxy:** off, as intended (404).
+- **Price posts:** a posted price account was still open at 60 s and refunded by 115 s.
+- **Logs:** no errors or 5xx responses in Vercel's logs.
+- **Browser test:** before deploying, the fixed build passed the two-wallet browser test (faucet, deposit, long, short, close).
+
+## Phase 6: end-to-end run on devnet
+
+Status (Dec 6, 2026): done. Report, screenshots and deviations: [docs/e2e.md](docs/e2e.md).
+
+The run:
+- A went long and B went short $1,000 at 3x through the UI.
+- A third wallet went long $10,000, so that longs outnumbered shorts.
+- All three held through two funding updates, then closed.
+
+| File | Change | Why |
+|---|---|---|
+| `scripts/e2e-record.ts`, `scripts/package.json` | `yarn e2e:record`: market and wallet snapshots (`--label`, `--watch-funding N`) and the program's own records from the transaction logs (`--events`) | Evidence that doesn't depend on the UI |
+| `app/e2e/phase6.mjs` | Browser steps: `open`, `imbalance`, `shots LABEL`, `close` | The run goes through the real UI, with screenshots |
+| `docs/e2e/analyze.py` | Rebuilds the report's tables from the raw records. A fill that reduces a position is recognized by its recorded entry amount, because the base amount is only recorded on flips | Every number is reproducible |
+| `docs/e2e.md` (new), `docs/e2e/{events,snapshots}.jsonl` (new), `docs/img/e2e/*.png` (new) | Report, raw records (18 program records, 15 snapshots) and screenshots | Plan §9 deliverable |
+
+Verified:
+- **Index:** SOL moved +0.768% between A's open and close, and the index moved +1.543%, exactly 2r + r².
+- **Funding:** two updates while open, at 13:08:58 (+0.11411% per hour) and 14:00:41 (+0.01890% per hour). Longs paid and shorts received, and what the rates say is owed equals what was settled: A −$1.35, B +$1.35, C −$13.37.
+- **PnL:** A +$10.17 and B −$15.88, each the SOL² move minus spread, fees and funding, equal to the cent to what the program settled into collateral.
+
+Failed on the way:
+- **13:00 funding update:** it failed 7 times with error 6251 (`FundingWasNotUpdated`). The AMM had stopped re-pegging, because moving its peg cost more than the fee pool held (about $30). It recovered at 13:08:58 after a $2,000 deposit into the pool with `scripts/fund-fee-pool.ts`.
+
+Open items from the run (details in docs/e2e.md):
+- **Mark TWAP sampling:** the crank doesn't sample the mark TWAP, because `update_perp_bid_ask_twap` needs a keeper with 1,000 USDC staked in the insurance fund. So funding is driven by the mark at the moment of each update.
+- **Re-peg pinning:** curve update intensity 100 pins the mark to the index, so funding barely reflects demand for the long side. A lower intensity is untested.
+- **Fee pool:** it needs a buffer on a new market.
+- **Keepers:** they run on one machine.
