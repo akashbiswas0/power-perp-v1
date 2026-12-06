@@ -6,9 +6,12 @@ import { SOL_USD_FEED_ID } from "./pyth-atomic";
 const HERMES = process.env.HERMES_URL ?? "https://hermes.pyth.network";
 const FEED = SOL_USD_FEED_ID.replace(/^0x/, "");
 
-/** Grid of the backfill: one SOL² index point every 15 minutes over the last 24 hours. */
+/** Grid of the backfill: a SOL² index point every 15 minutes over the last 24 hours, plus every
+ * minute over the last hour so the 1-hour view is complete. */
 export const BACKFILL_STEP_MS = 15 * 60_000;
 const BACKFILL_MS = 24 * 3_600_000;
+const RECENT_STEP_MS = 60_000;
+const RECENT_MS = 3_600_000;
 /**
  * Hermes rate-limits historical requests (a burst of ~25 passes, then 429s for a while) and the same
  * budget serves the live price and the trade price posts. So each call makes at most this many
@@ -42,18 +45,21 @@ async function solAt(sec: number, key: string): Promise<{ t: number; sol: number
 
 /**
  * The SOL² index over the last 24 hours from Pyth's own price history (the feed the oracle posts),
- * one point per 15-minute grid step. The mark isn't known for this span: it is only measured from
+ * every 15 minutes (every minute over the last hour). The mark isn't known for this span: it is only measured from
  * the moment the app samples the on-chain market, so these points carry mark = null. Points that
  * aren't fetched yet are simply missing (the chart breaks the line there).
  */
 export async function pythIndexHistory(nowMs = Date.now()): Promise<HistoryPoint[]> {
   const key = process.env.PYTH_API_KEY;
   if (!key) return [];
-  // the last completed grid step, so every requested time is in the past
-  const end = Math.floor(nowMs / BACKFILL_STEP_MS) * BACKFILL_STEP_MS - BACKFILL_STEP_MS;
+  // grid boundaries at or before now (a point Hermes can't serve yet is just retried later)
+  const end = Math.floor(nowMs / BACKFILL_STEP_MS) * BACKFILL_STEP_MS;
   const start = end - BACKFILL_MS;
-  const times: number[] = [];
-  for (let t = end; t >= start; t -= BACKFILL_STEP_MS) times.push(t); // newest first
+  const fineEnd = Math.floor(nowMs / RECENT_STEP_MS) * RECENT_STEP_MS;
+  const grid = new Set<number>();
+  for (let t = fineEnd; t > fineEnd - RECENT_MS; t -= RECENT_STEP_MS) grid.add(t);
+  for (let t = end; t >= start; t -= BACKFILL_STEP_MS) grid.add(t);
+  const times = [...grid].sort((a, b) => b - a); // newest first
   let fetched = 0;
   for (const t of times) {
     if (known.has(t)) continue;
