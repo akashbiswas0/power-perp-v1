@@ -58,13 +58,34 @@ export function getRpcUrl(cluster: Cluster, deployment: Deployment): string {
   return process.env.RPC_URL ?? deployment.rpcUrl ?? DEFAULT_RPC[cluster];
 }
 
+/**
+ * RPC for the server routes only (price posting, faucet, history). SERVER_RPC_URL can carry a
+ * provider API key (e.g. Helius) because it never leaves the server; the public endpoint
+ * throttles the several transactions each price post needs.
+ */
+export function getServerRpcUrl(cluster: Cluster, deployment: Deployment): string {
+  return process.env.SERVER_RPC_URL ?? getRpcUrl(cluster, deployment);
+}
+
+/**
+ * On devnet with SERVER_RPC_URL (and no explicit RPC_URL), browsers use the server's /api/rpc
+ * proxy (provider rate limits, key kept on the server) and the public WebSocket for
+ * subscriptions. Otherwise they talk to RPC_URL / the deployment's public endpoint directly.
+ */
+function browserRpc(cluster: Cluster, deployment: Deployment): { rpcUrl: string; wsUrl?: string } {
+  if (cluster === "devnet" && process.env.SERVER_RPC_URL && !process.env.RPC_URL) {
+    return { rpcUrl: "/api/rpc", wsUrl: "wss://api.devnet.solana.com/" };
+  }
+  return { rpcUrl: getRpcUrl(cluster, deployment) };
+}
+
 export function getAppConfig(): AppConfig {
   const cluster = getCluster();
   const deployment = loadDeployment(cluster);
   const market = deployment.perpMarkets["0"];
   return {
     cluster,
-    rpcUrl: getRpcUrl(cluster, deployment),
+    ...browserRpc(cluster, deployment),
     programId: deployment.programId,
     usdcMint: deployment.usdcMint,
     marketIndex: 0,
