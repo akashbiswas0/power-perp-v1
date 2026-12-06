@@ -11,8 +11,8 @@ export const BACKFILL_STEP_MS = 15 * 60_000;
 const BACKFILL_MS = 24 * 3_600_000;
 /**
  * Hermes rate-limits historical requests (a burst of ~25 passes, then 429s for a while) and the same
- * budget serves the live price and the trade price posts. So each call asks for at most this many
- * new grid points, newest first, and stops at the first 429; later calls fill the rest.
+ * budget serves the live price and the trade price posts. So each call makes at most this many
+ * requests to Hermes, newest grid points first, and stops at the first 429; later calls fill the rest.
  */
 const MAX_FETCHES_PER_CALL = 8;
 /** Grid time (ms) → SOL price, per server instance. Past prices never change. */
@@ -54,10 +54,16 @@ export async function pythIndexHistory(nowMs = Date.now()): Promise<HistoryPoint
   const start = end - BACKFILL_MS;
   const times: number[] = [];
   for (let t = end; t >= start; t -= BACKFILL_STEP_MS) times.push(t); // newest first
-  for (const t of times.filter((t) => !known.has(t)).slice(0, MAX_FETCHES_PER_CALL)) {
+  let fetched = 0;
+  for (const t of times) {
+    if (known.has(t)) continue;
+    const started = Date.now();
     const r = await solAt(t / 1000, key).catch(() => null);
     if (r === "rate-limited") break;
     if (r && r.sol > 0) known.set(t, r.sol);
+    // Points already in the shared fetch cache come back in a few ms and never reach Hermes, so a
+    // fresh instance loads the cached day at once; only real requests count against the cap.
+    if (Date.now() - started > 40 && ++fetched >= MAX_FETCHES_PER_CALL) break;
   }
   for (const t of known.keys()) if (t < start) known.delete(t);
   return times
