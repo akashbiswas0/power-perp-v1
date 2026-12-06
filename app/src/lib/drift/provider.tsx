@@ -101,6 +101,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
   const [hasAccount, setHasAccount] = useState<boolean | null>(null);
   const [balances, setBalances] = useState<Balances>({ sol: null, usdc: null });
   const [pending, setPending] = useState<ActionKind | null>(null);
+  const [slot, setSlot] = useState<number | null>(null);
   const loaderRef = useRef<BulkAccountLoader | null>(null);
 
   const connection = useMemo(() => new Connection(config.rpcUrl, "confirmed"), [config.rpcUrl]);
@@ -179,7 +180,10 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
 
   useEffect(() => {
     if (!client) return;
-    const id = setInterval(() => setTick((t) => t + 1), 1_000);
+    const id = setInterval(() => {
+      setSlot(loaderRef.current?.mostRecentSlot ?? null);
+      setTick((t) => t + 1);
+    }, 1_000);
     return () => clearInterval(id);
   }, [client]);
 
@@ -392,8 +396,6 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
   );
 
   const user = client && hasAccount && client.hasUser() ? client.getUser() : null;
-  const slot = loaderRef.current?.mostRecentSlot ?? null;
-
   const value: DriftContextValue = {
     config,
     status,
