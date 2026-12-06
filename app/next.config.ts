@@ -2,6 +2,9 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // NEXT_DIST_DIR builds a second copy (e.g. a preview on another port) without touching the
+  // .next folder a running server is using.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
   // Route handlers load the Drift SDK with Node's require instead of bundling it, the same way

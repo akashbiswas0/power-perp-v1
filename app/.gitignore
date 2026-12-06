@@ -43,6 +43,10 @@ next-env.d.ts
 # local server data (price history samples)
 /.data/
 
+# second build and data folders for a preview server (NEXT_DIST_DIR, APP_DATA_DIR)
+/.next-preview/
+/.data-preview/
+
 # allow the env template
 !.env.example
 

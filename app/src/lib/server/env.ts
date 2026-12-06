@@ -117,5 +117,6 @@ export function loadFaucetKeypair(): Keypair {
 }
 
 export function dataDir(): string {
-  return path.join(process.cwd(), ".data");
+  // APP_DATA_DIR lets a second server (e.g. a preview) keep its own price history.
+  return path.resolve(process.cwd(), process.env.APP_DATA_DIR || ".data");
 }
