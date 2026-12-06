@@ -18,12 +18,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PROGRAM_ID=7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX
+PROGRAM_SO=${PROGRAM_SO:-target/devnet/drift.so} # build: scripts/build-program.sh
 FEED=7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE # Pyth SOL/USD sponsored feed, shard 0
 # Needs an Agave validator with --clone-upgradeable-program (Solana 1.16 lacks it).
 VALIDATOR=${SOLANA_VALIDATOR:-$HOME/.local/share/solana/install/active_release/bin/solana-test-validator}
 
-if [ ! -f target/devnet/drift.so ]; then
-  echo "build first: bash deploy-scripts/build-devnet.sh && mkdir -p target/devnet && cp target/deploy/drift.so target/devnet/" >&2
+if [ ! -f "$PROGRAM_SO" ]; then
+  echo "build first: scripts/build-program.sh (writes target/devnet/drift.so)" >&2
   exit 1
 fi
 ADMIN=$(solana address -k keys/admin.json)
@@ -49,7 +50,7 @@ export RUST_LOG=${RUST_LOG:-solana=warn,agave=warn}
 exec "$VALIDATOR" --reset --quiet --ledger test-ledger \
   --url devnet --warp-slot "$WARP" \
   --mint "$ADMIN" \
-  --upgradeable-program "$PROGRAM_ID" target/devnet/drift.so "$ADMIN" \
+  --upgradeable-program "$PROGRAM_ID" "$PROGRAM_SO" "$ADMIN" \
   --clone-upgradeable-program rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ \
   --clone-upgradeable-program pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT \
   --clone-upgradeable-program HDwcJBJXjL9FpJ7UBsYBtaDjsBUhuLCUYoz3zr8SWWaQ \
