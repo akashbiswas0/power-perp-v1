@@ -3,6 +3,7 @@ import {
   createTransferCheckedInstruction,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
+import { clientIp, rateLimit } from "@/lib/server/rate-limit";
 import {
   Connection,
   LAMPORTS_PER_SOL,
@@ -17,6 +18,7 @@ import {
   getServerRpcUrl,
   loadDeployment,
   loadFaucetKeypair,
+  publicDeployment,
 } from "@/lib/server/env";
 
 const USDC_DECIMALS = 6;
@@ -36,6 +38,16 @@ export async function POST(request: Request) {
     getAssociatedTokenAddressSync(PublicKey.default, owner); // rejects off-curve (PDA) owners
   } catch {
     return Response.json({ error: "Send { owner: <wallet address> }." }, { status: 400 });
+  }
+
+  if (publicDeployment()) {
+    const wait = rateLimit(`faucet:${clientIp(request)}`, 3, 10 * 60_000);
+    if (wait > 0) {
+      return Response.json(
+        { error: `Faucet limit reached. Try again in ${Math.ceil(wait / 60_000)} min.` },
+        { status: 429 },
+      );
+    }
   }
 
   const key = owner.toBase58();
@@ -62,6 +74,17 @@ export async function POST(request: Request) {
 
     const source = getAssociatedTokenAddressSync(mint, faucet.publicKey);
     const destination = getAssociatedTokenAddressSync(mint, owner);
+    if (publicDeployment()) {
+      // one faucet's worth per wallet at a time: a chain read, so it holds across server instances
+      const held = await connection.getTokenAccountBalance(destination).catch(() => null);
+      if (held && Number(held.value.amount) >= FAUCET_USDC * 10 ** USDC_DECIMALS) {
+        lastRequest.delete(key);
+        return Response.json(
+          { error: `This wallet already has ${FAUCET_USDC.toLocaleString("en-US")}+ test USDC.` },
+          { status: 429 },
+        );
+      }
+    }
     const tx = new Transaction().add(
       createAssociatedTokenAccountIdempotentInstruction(faucet.publicKey, destination, owner, mint),
       createTransferCheckedInstruction(
