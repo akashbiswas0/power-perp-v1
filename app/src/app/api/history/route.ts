@@ -11,6 +11,7 @@ export async function GET(request: Request) {
   await connection();
   try {
     const sampler = await getHistorySampler();
+    await sampler.refreshIfStale();
     const all = sampler.series();
     const wanted = Number(new URL(request.url).searchParams.get("points"));
     const points = Number.isInteger(wanted) && wanted >= 2 && wanted < all.length ? downsample(all, wanted) : all;

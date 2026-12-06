@@ -17,6 +17,13 @@ const PREMIUM_H = 64;
 const AXIS_H = 24;
 const HEIGHT = M.top + PRICE_H + PANEL_GAP + PREMIUM_H + AXIS_H;
 
+/** "Last 24 hours" once the server has a full day of samples; otherwise when its samples begin. */
+function spanLabel(points: HistoryPoint[] | null): string {
+  const first = points?.[0];
+  if (!first || Date.now() - first.t >= 23.5 * 3_600_000) return "Last 24 hours";
+  return `Since ${new Date(first.t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+}
+
 function useHistory() {
   const [points, setPoints] = useState<HistoryPoint[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -284,7 +291,7 @@ export function PriceChart() {
           <CardTitle>
             <h2>SOL² index vs mark</h2>
           </CardTitle>
-          <CardDescription>Last 24 hours, sampled every 10 seconds</CardDescription>
+          <CardDescription>{spanLabel(points)}, sampled every 10 seconds</CardDescription>
         </div>
         <ul className="flex items-center gap-4 text-xs text-muted-foreground" aria-label="Legend">
           <li className="flex items-center gap-1.5">

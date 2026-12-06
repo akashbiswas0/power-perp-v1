@@ -65,6 +65,22 @@ class HistorySampler {
     return sampler;
   }
 
+  /**
+   * Serverless hosts can freeze this process's timer between requests, so the history route also
+   * samples on demand when the newest sample is older than SAMPLE_MS.
+   */
+  async refreshIfStale(): Promise<void> {
+    const newest = this.points.at(-1)?.t ?? 0;
+    if (Date.now() - newest < SAMPLE_MS) return;
+    try {
+      await this.client.fetchAccounts();
+    } catch (e) {
+      console.error("[history] refresh failed", e);
+      return;
+    }
+    this.sample();
+  }
+
   series(): HistoryPoint[] {
     const cutoff = Date.now() - WINDOW_MS;
     return this.points.filter((p) => p.t >= cutoff);
