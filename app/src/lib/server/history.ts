@@ -25,6 +25,7 @@ const PERSIST_EVERY = 6; // samples (one minute)
  */
 class HistorySampler {
   private points: HistoryPoint[] = [];
+  private refreshing: Promise<void> | null = null;
   private sinceSave = 0;
 
   private constructor(
@@ -70,15 +71,20 @@ class HistorySampler {
    * samples on demand when the newest sample is older than SAMPLE_MS.
    */
   async refreshIfStale(): Promise<void> {
-    const newest = this.points.at(-1)?.t ?? 0;
-    if (Date.now() - newest < SAMPLE_MS) return;
-    try {
-      await this.client.fetchAccounts();
-    } catch (e) {
-      console.error("[history] refresh failed", e);
-      return;
-    }
-    this.sample();
+    const stale = () => Date.now() - (this.points.at(-1)?.t ?? 0) >= SAMPLE_MS;
+    if (!stale()) return;
+    // one refresh at a time: concurrent requests share it instead of each fetching and sampling
+    this.refreshing ??= (async () => {
+      try {
+        await this.client.fetchAccounts();
+        if (stale()) this.sample();
+      } catch (e) {
+        console.error("[history] refresh failed", e);
+      } finally {
+        this.refreshing = null;
+      }
+    })();
+    await this.refreshing;
   }
 
   series(): HistoryPoint[] {
