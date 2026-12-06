@@ -4,9 +4,8 @@ import {
   PositionDirection,
   calculateBidAskPrice,
   calculateEntryPrice,
-  calculateFormattedLiveFundingRate,
-  calculateReservePrice,
-  calculateTradeSlippage,
+  calculateLongShortFundingRateAndLiveTwaps,
+  calculateSpreadReserves,
   type DriftClient,
   type User,
 } from "@drift-labs/sdk";
@@ -40,18 +39,31 @@ export type MarketView = {
   takerFee: number;
 };
 
-export function marketView(client: DriftClient, marketIndex: number): MarketView | null {
+/** `nowSec` is chain time: funding windows and TWAPs run on the cluster clock, and a warped local
+ * validator can be hours off the wall clock. */
+export function marketView(client: DriftClient, marketIndex: number, nowSec: number): MarketView | null {
   const market = client.getPerpMarketAccount(marketIndex);
   const oracle = client.getOracleDataForPerpMarket(marketIndex);
   if (!market || !oracle || oracle.price.lten(0)) return null;
   const mm = client.getMMOracleDataForPerpMarket(marketIndex);
   const index = oracle.price.toNumber() / PRICE;
-  const [bidBN, askBN] = calculateBidAskPrice(market.amm, mm);
+  // withUpdate = false: quote the on-chain AMM. The SDK's "updated" AMM assumes a full repeg to
+  // the oracle that the program hadn't made (fills landed on the raw reserves), which hid the
+  // premium that drives funding.
+  const [bidBN, askBN] = calculateBidAskPrice(market.amm, mm, false);
   const bid = bidBN.toNumber() / PRICE;
   const ask = askBN.toNumber() / PRICE;
   const mark = (bid + ask) / 2;
   const lastTwap = market.amm.lastFundingOracleTwap.toNumber() / PRICE;
-  const live = calculateFormattedLiveFundingRate(market, mm, oracle, "hour");
+  // Live estimate of the next hourly rate from the live TWAPs at chain time, with the on-chain mark.
+  // SDK funding rates are % × 1e6 (its getFundingRatePct: raw × 1e3 / 1e9).
+  const [, , longRate] = calculateLongShortFundingRateAndLiveTwaps(
+    market,
+    mm,
+    oracle,
+    new BN(Math.round(mark * PRICE)),
+    new BN(nowSec),
+  );
   return {
     sol: Math.sqrt(index),
     index,
@@ -61,9 +73,9 @@ export function marketView(client: DriftClient, marketIndex: number): MarketView
     premiumPct: (mark / index - 1) * 100,
     fundingLastPctHour:
       lastTwap > 0 ? (market.amm.lastFundingRate.toNumber() / 1e9 / lastTwap) * 100 : 0,
-    fundingNextPctHour: live.longRate,
+    fundingNextPctHour: longRate.toNumber() / 1e6,
     nextFundingSec: secondsUntilFunding(
-      Math.floor(Date.now() / 1000),
+      nowSec,
       market.amm.lastFundingRateTs.toNumber(),
       market.amm.fundingPeriod.toNumber(),
     ),
@@ -152,9 +164,10 @@ export type TradePreview = {
 };
 
 /**
- * Preview a market order of `sizeUsd` notional. Entry = the SDK's constant-product impact
- * (spread off) applied to the live ask/bid: this market has base_spread 0, and the SDK only
- * models spread reserves when base_spread > 0, but the program still adds a dynamic spread.
+ * Preview a market order of `sizeUsd` notional. The entry is a constant-product swap on the
+ * on-chain AMM's spread-adjusted reserves for that side (ask reserves for a long, bid for a
+ * short), which is what the program fills against. (The SDK's calculateTradeSlippage mixes a
+ * simulated-repeg AMM with raw reserves and asserts once the mark drifts from the oracle.)
  */
 export function previewTrade(
   client: DriftClient,
@@ -164,6 +177,7 @@ export function previewTrade(
   direction: "long" | "short",
   sizeUsd: number,
   marginRatioInitial: number,
+  nowSec: number,
 ): TradePreview {
   const market = client.getPerpMarketAccount(marketIndex)!;
   const dir = direction === "long" ? PositionDirection.LONG : PositionDirection.SHORT;
@@ -197,9 +211,15 @@ export function previewTrade(
   }
 
   const mm = client.getMMOracleDataForPerpMarket(marketIndex);
-  const [, , curveEntryBN] = calculateTradeSlippage(dir, base, market, "base", mm, false);
-  const reserve = calculateReservePrice(market, mm).toNumber() / PRICE;
-  const entry = (direction === "long" ? view.ask : view.bid) * (curveEntryBN.toNumber() / PRICE / reserve);
+  const [bidReserves, askReserves] = calculateSpreadReserves(market.amm, mm, new BN(nowSec));
+  const reserves = direction === "long" ? askReserves : bidReserves;
+  const B = reserves.baseAssetReserve.toNumber() / BASE;
+  const Q = reserves.quoteAssetReserve.toNumber() / BASE;
+  const peg = market.amm.pegMultiplier.toNumber() / 1e6; // PEG_PRECISION
+  const entry =
+    direction === "long"
+      ? (((B * Q) / (B - contracts) - Q) * peg) / contracts
+      : ((Q - (B * Q) / (B + contracts)) * peg) / contracts;
   const signedBase = direction === "long" ? base : base.neg();
   const liq = user.liquidationPrice(marketIndex, signedBase, new BN(Math.round(entry * PRICE))).toNumber() / PRICE;
   const existing = (user.getPerpPosition(marketIndex)?.baseAssetAmount.toNumber() ?? 0) / BASE;
