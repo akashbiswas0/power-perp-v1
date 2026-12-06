@@ -35,7 +35,11 @@ const MARKET_INDEX = 0;
 const INTERVAL_S = Number(process.env.CRANK_INTERVAL_S ?? 60);
 
 /** Port of Drift's on_the_hour_update (programs/drift/src/math/helpers.rs). */
-export function secondsUntilFunding(now: number, lastTs: number, period: number): number {
+export function secondsUntilFunding(
+	now: number,
+	lastTs: number,
+	period: number
+): number {
 	const sinceLast = now - lastTs;
 	let wait = period;
 	if (period > 1) {
@@ -43,7 +47,10 @@ export function secondsUntilFunding(now: number, lastTs: number, period: number)
 		if (lastDelay !== 0) {
 			const maxDelayForNext = Math.floor(period / 3);
 			const twoPeriods = period * 2;
-			wait = lastDelay > maxDelayForNext ? twoPeriods - lastDelay : period - lastDelay;
+			wait =
+				lastDelay > maxDelayForNext
+					? twoPeriods - lastDelay
+					: period - lastDelay;
 			if (wait > twoPeriods) wait -= period;
 		}
 	}
@@ -64,7 +71,9 @@ async function main() {
 		opts: { commitment: 'confirmed', preflightCommitment: 'confirmed' },
 		perpMarketIndexes: [MARKET_INDEX],
 		spotMarketIndexes: [0],
-		oracleInfos: [{ publicKey: oracle, source: OracleSource.PYTH_PULL_SQUARED }],
+		oracleInfos: [
+			{ publicKey: oracle, source: OracleSource.PYTH_PULL_SQUARED },
+		],
 		accountSubscription: {
 			type: 'polling',
 			accountLoader: new BulkAccountLoader(connection, 'confirmed', 1_000),
@@ -74,7 +83,9 @@ async function main() {
 	await drift.subscribe();
 	const hermes = process.env.PYTH_API_KEY ? hermesClient() : undefined;
 	if (!hermes) {
-		console.warn('PYTH_API_KEY not set: not posting prices; relying on Pyth sponsored updates');
+		console.warn(
+			'PYTH_API_KEY not set: not posting prices; relying on Pyth sponsored updates'
+		);
 	}
 
 	do {
@@ -88,7 +99,8 @@ async function main() {
 
 			const market = drift.getPerpMarketAccount(MARKET_INDEX);
 			const slot = await connection.getSlot();
-			const now = (await connection.getBlockTime(slot)) ?? Math.floor(Date.now() / 1000);
+			const now =
+				(await connection.getBlockTime(slot)) ?? Math.floor(Date.now() / 1000);
 			const wait = secondsUntilFunding(
 				now,
 				market.amm.lastFundingRateTs.toNumber(),
@@ -107,16 +119,22 @@ async function main() {
 				drift.getMMOracleDataForPerpMarket(MARKET_INDEX)
 			);
 			const index = oracleData.price.toNumber() / PRICE_PRECISION.toNumber();
-			const premiumPct = (mark.toNumber() / oracleData.price.toNumber() - 1) * 100;
+			const premiumPct =
+				(mark.toNumber() / oracleData.price.toNumber() - 1) * 100;
 			const fundingPctPerHour =
-				(amm.lastFundingRate.toNumber() / FUNDING_RATE_PRECISION.toNumber() /
+				(amm.lastFundingRate.toNumber() /
+					FUNDING_RATE_PRECISION.toNumber() /
 					(amm.historicalOracleData.lastOraclePriceTwap.toNumber() /
 						PRICE_PRECISION.toNumber())) *
 				100;
 			console.log(
-				`${stamp} SOL² index $${index.toFixed(4)} | mark premium ${premiumPct.toFixed(3)}% | ` +
+				`${stamp} SOL² index $${index.toFixed(
+					4
+				)} | mark premium ${premiumPct.toFixed(3)}% | ` +
 					`oracle age ${slot - oracleData.slot.toNumber()} slots | ` +
-					`last funding ${fundingPctPerHour.toFixed(5)}%/h | next funding in ${wait} s`
+					`last funding ${fundingPctPerHour.toFixed(
+						5
+					)}%/h | next funding in ${wait} s`
 			);
 		} catch (e) {
 			console.error(`${stamp} crank error: ${(e as Error).message}`);
