@@ -91,3 +91,17 @@ cd scripts && CLUSTER=devnet yarn setup && CLUSTER=devnet yarn smoke:trade
 CLUSTER=devnet yarn crank          # keep running
 CLUSTER=devnet yarn liquidator     # keep running
 ```
+
+## UI (Phase 5)
+
+`app/` is the Next.js front end. See `app/README.md` for details and `docs/img/ui-localnet.png` for a screenshot.
+
+```sh
+cd app && yarn install && cp .env.example .env.local     # set CLUSTER (and PYTH_API_KEY on devnet)
+yarn build && yarn start -p 3417                            # http://localhost:3417
+UI_URL=http://127.0.0.1:3417 node e2e/ui-smoke.mjs          # two-wallet browser test (localnet)
+```
+
+- **Faucet:** `scripts/devnet-setup.ts` funds a dedicated `keys/faucet.json` with 100M mock USDC and a little SOL. The UI's server route transfers from it, so the web server never holds the admin key (upgrade authority, Drift admin, mint authority). A public mint authority isn't possible for an SPL mint: anyone could mint, and a faucet program would be new on-chain code.
+- **Price freshness:** with `PYTH_API_KEY` set, the UI posts a fresh Hermes price, paid by the faucet key, before each trade and close.
+- **On devnet:** set `DEV_WALLET=1` to also offer the in-browser test wallet there, for example for the Phase 6 two-wallet run.
