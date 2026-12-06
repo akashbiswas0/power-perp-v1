@@ -40,7 +40,7 @@ export type MarketView = {
   takerFee: number;
 };
 
-export function marketView(client: DriftClient, marketIndex: number, user: User | null): MarketView | null {
+export function marketView(client: DriftClient, marketIndex: number): MarketView | null {
   const market = client.getPerpMarketAccount(marketIndex);
   const oracle = client.getOracleDataForPerpMarket(marketIndex);
   if (!market || !oracle || oracle.price.lten(0)) return null;
@@ -73,7 +73,9 @@ export function marketView(client: DriftClient, marketIndex: number, user: User 
     stepSize: market.amm.orderStepSize.toNumber() / BASE,
     minOrderSize: market.amm.minOrderSize.toNumber() / BASE,
     maxFillBase: market.amm.baseAssetReserve.toNumber() / BASE / market.amm.maxFillReserveFraction,
-    takerFee: client.getMarketFees(MarketType.PERP, marketIndex, user ?? undefined).takerFee,
+    // State fee tier 0: per-user tiers need the UserStats account (30-day volume, staking),
+    // which this client doesn't subscribe to; every user of this test market is on tier 0.
+    takerFee: client.getMarketFees(MarketType.PERP, marketIndex).takerFee,
   };
 }
 
