@@ -7,6 +7,7 @@
 //   KEYPAIR=../keys/admin.json yarn post:price              post once and report the cost
 //   KEYPAIR=../keys/admin.json yarn post:price --loop 30    post every 30 s (keeper mode)
 //   RPC_URL overrides https://api.devnet.solana.com, HERMES_URL overrides https://hermes.pyth.network
+//   PYTH_API_KEY is required (Hermes needs a key since Aug 2026); put it in scripts/.env
 import { Wallet } from '@coral-xyz/anchor';
 import { HermesClient } from '@pythnetwork/hermes-client';
 import { PythSolanaReceiver } from '@pythnetwork/pyth-solana-receiver';
@@ -17,6 +18,24 @@ import { readFileSync } from 'fs';
 export const SOL_USD_FEED_ID =
 	'0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d'; // Crypto.SOL/USD (Hermes)
 export const SHARD_ID = 0;
+
+/**
+ * Since Aug 26, 2026 Hermes requires a Pyth API key on every price-update request
+ * (Authorization: Bearer). Keep the key in scripts/.env (gitignored) or the environment.
+ * Never put it in browser code.
+ */
+export function hermesClient(): HermesClient {
+	const apiKey = process.env.PYTH_API_KEY;
+	if (!apiKey) {
+		throw new Error(
+			'PYTH_API_KEY is not set. Hermes requires a Pyth API key (free trial: https://app.pyth.com/signup)'
+		);
+	}
+	return new HermesClient(
+		process.env.HERMES_URL ?? 'https://hermes.pyth.network',
+		{ accessToken: apiKey }
+	);
+}
 
 export function loadKeypair(path: string): Keypair {
 	return Keypair.fromSecretKey(
@@ -43,13 +62,18 @@ export async function postSolPrice(
 	return sendTransactions(txs, connection, wallet);
 }
 
-async function describeFeed(receiver: PythSolanaReceiver, connection: Connection) {
+async function describeFeed(
+	receiver: PythSolanaReceiver,
+	connection: Connection
+) {
 	const feed = await receiver.fetchPriceFeedAccount(SHARD_ID, SOL_USD_FEED_ID);
 	if (!feed) return 'not found';
 	const price =
 		feed.priceMessage.price.toNumber() * 10 ** feed.priceMessage.exponent;
 	const ageSlots = (await connection.getSlot()) - feed.postedSlot.toNumber();
-	return `$${price.toFixed(4)} posted slot ${feed.postedSlot.toString()} (${ageSlots} slots ago), publish time ${new Date(
+	return `$${price.toFixed(
+		4
+	)} posted slot ${feed.postedSlot.toString()} (${ageSlots} slots ago), publish time ${new Date(
 		feed.priceMessage.publishTime.toNumber() * 1000
 	).toISOString()}`;
 }
@@ -62,10 +86,7 @@ async function main() {
 
 	const connection = new Connection(rpcUrl, 'confirmed');
 	const wallet = new Wallet(loadKeypair(keypairPath));
-	const hermes = new HermesClient(
-		process.env.HERMES_URL ?? 'https://hermes.pyth.network',
-		{}
-	);
+	const hermes = hermesClient();
 	const receiver = new PythSolanaReceiver({ connection, wallet });
 
 	console.log(`payer      : ${wallet.publicKey.toBase58()}`);
@@ -87,7 +108,8 @@ async function main() {
 			).toFixed(6)} SOL, last ${sigs[sigs.length - 1]}`
 		);
 		console.log(`after      : ${await describeFeed(receiver, connection)}`);
-		if (loopSeconds > 0) await new Promise((r) => setTimeout(r, loopSeconds * 1000));
+		if (loopSeconds > 0)
+			await new Promise((r) => setTimeout(r, loopSeconds * 1000));
 	} while (loopSeconds > 0);
 }
 
