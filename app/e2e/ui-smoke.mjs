@@ -93,6 +93,9 @@ try {
   await a.page.setViewportSize({ width: 390, height: 844 });
   await a.page.waitForTimeout(500);
   await a.page.screenshot({ path: path.join(OUT, "04-mobile.png"), fullPage: true });
+  await a.page.setViewportSize({ width: 768, height: 1024 });
+  await a.page.waitForTimeout(500);
+  await a.page.screenshot({ path: path.join(OUT, "04-tablet.png"), fullPage: true });
   await a.page.setViewportSize({ width: 1280, height: 1000 });
 
   for (const [name, t] of [["A", a], ["B", b]]) {
