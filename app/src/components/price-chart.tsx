@@ -64,12 +64,20 @@ export function PriceChart() {
     const tStart = Math.min(points[0].t, tEnd - 60_000);
     const x = linear(tStart, tEnd, x0, x1);
 
+    // At least ±0.1% of price on the axis so sub-cent noise (or a static test price) doesn't
+    // get stretched into cliffs and 10-decimal tick labels.
     const prices = points.flatMap((p) => [p.index, p.mark]);
-    const py = niceTicks(Math.min(...prices), Math.max(...prices), 4);
+    const lo = Math.min(...prices);
+    const hi = Math.max(...prices);
+    const half = Math.max((hi - lo) / 2, ((lo + hi) / 2) * 0.001);
+    const py = niceTicks((lo + hi) / 2 - half, (lo + hi) / 2 + half, 4);
     const yPrice = linear(py.lo, py.hi, M.top + PRICE_H, M.top);
 
     const premiums = points.map(premiumOf);
-    const pp = niceTicks(Math.min(0, ...premiums), Math.max(0, ...premiums), 2);
+    // Symmetric around zero (sign = who pays funding), at least ±0.05%, three ticks: −s, 0, +s.
+    const span = Math.max(0.05, ...premiums.map(Math.abs));
+    const s = niceTicks(0, span, 1);
+    const pp = { lo: -s.hi, hi: s.hi, ticks: [-s.hi, 0, s.hi], decimals: s.decimals };
     const premTop = M.top + PRICE_H + PANEL_GAP;
     const yPrem = linear(pp.lo, pp.hi, premTop + PREMIUM_H, premTop);
 
@@ -189,8 +197,9 @@ export function PriceChart() {
               </text>
             </g>
           ))}
-          <path d={g.index} fill="none" stroke="var(--viz-series-1)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {/* Index (the reference) drawn last, so it stays visible where the mark sits exactly on it. */}
           <path d={g.mark} fill="none" stroke="var(--viz-series-2)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <path d={g.index} fill="none" stroke="var(--viz-series-1)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 
           {/* premium panel */}
           <text x={g.x0} y={g.premTop - 10} className="fill-muted-foreground text-xs">
@@ -225,8 +234,8 @@ export function PriceChart() {
             <g pointerEvents="none">
               <line x1={hx} x2={hx} y1={M.top} y2={g.premTop + PREMIUM_H} stroke="var(--viz-axis)" strokeWidth={1} />
               {[
-                [g.yPrice(hovered.index), "var(--viz-series-1)"],
                 [g.yPrice(hovered.mark), "var(--viz-series-2)"],
+                [g.yPrice(hovered.index), "var(--viz-series-1)"],
                 [g.yPrem(premiumOf(hovered)), "var(--viz-series-2)"],
               ].map(([y, color], i) => (
                 <circle key={i} cx={hx} cy={y as number} r={4} fill={color as string} stroke="var(--card)" strokeWidth={2} />
