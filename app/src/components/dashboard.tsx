@@ -4,6 +4,7 @@ import { AlertCircleIcon } from "lucide-react";
 import { AccountPanel } from "@/components/account-panel";
 import { Header } from "@/components/header";
 import { MarketPanel } from "@/components/market-panel";
+import { PanelBoundary } from "@/components/panel-boundary";
 import { PayoffChart } from "@/components/payoff-chart";
 import { PositionPanel } from "@/components/position-panel";
 import { PriceChart } from "@/components/price-chart";
@@ -42,17 +43,29 @@ export function Dashboard({ config }: { config: AppConfig }) {
         <Header />
         <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-4 py-4 md:px-6">
           <ConnectionBanner />
-          <MarketPanel />
+          <PanelBoundary name="market">
+            <MarketPanel />
+          </PanelBoundary>
           <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
             <div className="flex min-w-0 flex-col gap-4">
-              <PriceChart />
-              <PositionPanel />
+              <PanelBoundary name="chart">
+                <PriceChart />
+              </PanelBoundary>
+              <PanelBoundary name="position">
+                <PositionPanel />
+              </PanelBoundary>
             </div>
             {/* Trade first on narrow screens. */}
             <div className="order-first flex flex-col gap-4 lg:order-none">
-              <TradeBox />
-              <AccountPanel />
-              <PayoffChart />
+              <PanelBoundary name="trade">
+                <TradeBox />
+              </PanelBoundary>
+              <PanelBoundary name="account">
+                <AccountPanel />
+              </PanelBoundary>
+              <PanelBoundary name="payoff">
+                <PayoffChart />
+              </PanelBoundary>
             </div>
           </div>
         </main>
