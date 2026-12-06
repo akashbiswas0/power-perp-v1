@@ -29,16 +29,19 @@ yarn build && yarn start -p 3417                  # or: yarn dev -p 3417
   - Close sends the reduce-only order plus `settle_multiple_pnls(TrySettle)` in one transaction.
   - The first deposit runs `initializeUserAccountAndDepositCollateral`.
 - **Wallets:** Phantom and Solflare through the wallet adapter. On localnet (or with `DEV_WALLET=1`) there is also a test-only *Dev wallet*: a keypair kept in localStorage.
-- **Server routes** (Node; only `keys/faucet.json` and `PYTH_API_KEY` live here):
+- **Server routes** (Node; only `keys/faucet.json`, `PYTH_API_KEY` and `SERVER_RPC_URL` live here):
   - `POST /api/faucet` sends 10,000 mock USDC from the faucet treasury that `scripts/devnet-setup.ts` funds, plus 2 SOL on localnet. One request per wallet every 30 s.
   - `POST /api/price { payer }` posts and verifies the latest Hermes SOL/USD VAA (paid by the faucet key) and returns a Pyth `updatePriceFeed` instruction with the trader as its only signer. The browser puts it in front of the order in **one transaction**. Drift's AMM fills at once only if the oracle was posted in the order's slot (`Order::is_low_risk_for_amm`). If a newer price lands first, the order reverts and the UI retries once. It needs `PYTH_API_KEY`.
   - `GET /api/history` returns index and mark samples taken every 10 s and kept for 24 h in `.data/`.
+  - `POST /api/rpc` is a JSON-RPC proxy to `SERVER_RPC_URL` with a method allowlist. On devnet with `SERVER_RPC_URL` set, browsers use it instead of the throttled public endpoint, and the provider key never reaches the browser.
 
 ## Check it
 
 ```sh
 yarn lint
 UI_URL=http://127.0.0.1:3417 node e2e/ui-smoke.mjs   # two dev wallets: long and short $1k at 3x, then close
+# devnet: start the app with DEV_WALLET=1, fund two keypairs with ~0.1 devnet SOL each, then
+E2E_KEYPAIRS=/path/a.json,/path/b.json UI_URL=http://127.0.0.1:3417 node e2e/ui-smoke.mjs
 ```
 
 The smoke test drives your installed Chrome via `playwright-core` (no browser download) and
