@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -12,6 +13,9 @@ const nextConfig: NextConfig = {
     "@pythnetwork/hermes-client",
   ],
   turbopack: {
+    // Pin the root to app/: auto-detection picks the repo root (Drift's yarn.lock), and dev mode
+    // would then watch target/ and the local validator ledger.
+    root: path.join(process.cwd()),
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
@@ -19,10 +23,12 @@ const nextConfig: NextConfig = {
       },
     },
     resolveAlias: {
-      // The linked SDK (../sdk) has its own node_modules. Give the browser bundle a single copy
-      // of web3.js and Anchor; the SDK pins the same versions (web3.js 1.98.0, Anchor 0.29.0).
-      "@solana/web3.js": "./node_modules/@solana/web3.js",
-      "@coral-xyz/anchor": "./node_modules/@coral-xyz/anchor",
+      // SDK dependencies import fs for Node-only helpers (keypair files, Anchor workspaces).
+      // Turbopack, unlike webpack, doesn't stub Node built-ins for the browser.
+      fs: { browser: "./src/lib/browser-stubs/empty.js" },
+      // Note: the linked SDK keeps its own copy of @solana/web3.js 1.98.0 in ../sdk/node_modules
+      // and aliases don't redirect it, so the browser bundle carries two identical copies. The
+      // SDK's transaction checks are duck-typed (sdk/src/tx/utils.ts), so they interoperate.
     },
   },
   experimental: {
