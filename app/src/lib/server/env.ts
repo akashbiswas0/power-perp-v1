@@ -45,12 +45,12 @@ export function getCluster(): Cluster {
 
 export function loadDeployment(cluster: Cluster = getCluster()): Deployment {
   const file = path.join(REPO_ROOT, "deployments", `${cluster}.json`);
-  if (!existsSync(file)) {
+  if (!existsSync(/*turbopackIgnore: true*/ file)) {
     throw new SetupError(
       `deployments/${cluster}.json not found. Run \`CLUSTER=${cluster} yarn setup\` in scripts/ first.`,
     );
   }
-  return JSON.parse(readFileSync(file, "utf8")) as Deployment;
+  return JSON.parse(readFileSync(/*turbopackIgnore: true*/ file, "utf8")) as Deployment;
 }
 
 export function getRpcUrl(cluster: Cluster, deployment: Deployment): string {
@@ -85,12 +85,14 @@ export function getAppConfig(): AppConfig {
  */
 export function loadFaucetKeypair(): Keypair {
   const file = process.env.FAUCET_KEYPAIR ?? path.join(REPO_ROOT, "keys", "faucet.json");
-  if (!existsSync(file)) {
+  if (!existsSync(/*turbopackIgnore: true*/ file)) {
     throw new SetupError(
       "keys/faucet.json not found. Run `yarn setup` in scripts/ to create and fund the faucet.",
     );
   }
-  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(file, "utf8"))));
+  return Keypair.fromSecretKey(
+    Uint8Array.from(JSON.parse(readFileSync(/*turbopackIgnore: true*/ file, "utf8"))),
+  );
 }
 
 export function dataDir(): string {
