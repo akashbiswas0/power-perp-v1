@@ -146,6 +146,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     setStatus("connecting");
     setError(null);
     setHasAccount(null);
+    let adopted = false;
     (async () => {
       try {
         const ok = await withTimeout(
@@ -161,12 +162,17 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
           if (exists) await next.addUser(0, owner);
         }
         if (disposed) return;
+        // Swap in the new client and only then unsubscribe the old one: components keep reading
+        // the old, still-subscribed client until this point (the SDK throws on unsubscribed ones).
+        adopted = true;
+        const previous = currentRef.current;
+        currentRef.current = next;
         setHasAccount(owner ? exists : null);
         setClient(next);
         setStatus("ready");
+        if (previous && previous !== next) void previous.unsubscribe();
       } catch (e) {
         if (disposed) return;
-        setClient(null);
         setStatus("error");
         setError(e instanceof Error ? e.message : String(e));
       }
@@ -174,9 +180,12 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
 
     return () => {
       disposed = true;
-      void next.unsubscribe();
+      if (!adopted) void next.unsubscribe(); // never became current
     };
   }, [connection, programId, config.cluster, config.marketIndex, config.oracle, config.rpcUrl, walletKey, attempt]);
+
+  // Unsubscribe whichever client is current when the provider unmounts.
+  useEffect(() => () => void currentRef.current?.unsubscribe(), []);
 
   useEffect(() => {
     if (!client) return;
