@@ -173,6 +173,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
         setStatus("ready");
         if (previous && previous !== next) void previous.unsubscribe();
       } catch (e) {
+        void next.unsubscribe();
         if (disposed) return;
         setStatus("error");
         setError(e instanceof Error ? e.message : String(e));
