@@ -3,7 +3,7 @@
 	"version": "0.0.0",
 	"private": true,
 	"license": "Apache-2.0",
-	"description": "Devnet scripts for the SOL\u00b2 power perp. Uses the locally built SDK in ../sdk (link:), never the npm @drift-labs/sdk.",
+	"description": "Devnet scripts for the SOL² power perp. Uses the locally built SDK in ../sdk (link:), never the npm @drift-labs/sdk.",
 	"scripts": {
 		"smoke:sdk": "tsx smoke-sdk.ts",
 		"post:price": "tsx --env-file-if-exists=.env post-pyth-price.ts",
@@ -16,6 +16,7 @@
 		"@coral-xyz/anchor": "0.29.0",
 		"@drift-labs/sdk": "link:../sdk",
 		"@pythnetwork/hermes-client": "3.1.0",
+		"@pythnetwork/price-service-sdk": "1.9.0",
 		"@pythnetwork/pyth-solana-receiver": "0.17.0",
 		"@pythnetwork/solana-utils": "0.8.0",
 		"@solana/spl-token": "0.4.13",
