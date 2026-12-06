@@ -10,7 +10,8 @@
 		"setup": "tsx --env-file-if-exists=.env devnet-setup.ts",
 		"crank": "tsx --env-file-if-exists=.env funding-crank.ts",
 		"liquidator": "tsx --env-file-if-exists=.env liquidator.ts",
-		"smoke:trade": "tsx --env-file-if-exists=.env smoke-trade.ts"
+		"smoke:trade": "tsx --env-file-if-exists=.env smoke-trade.ts",
+		"e2e:record": "tsx --env-file-if-exists=.env e2e-record.ts"
 	},
 	"dependencies": {
 		"@coral-xyz/anchor": "0.29.0",
