@@ -44,6 +44,15 @@ export function getCluster(): Cluster {
 }
 
 export function loadDeployment(cluster: Cluster = getCluster()): Deployment {
+  // Hosted (e.g. Vercel): the deployment file isn't shipped, so its contents come from DEPLOYMENT_JSON.
+  // It holds only public addresses.
+  if (process.env.DEPLOYMENT_JSON) {
+    const deployment = JSON.parse(process.env.DEPLOYMENT_JSON) as Deployment;
+    if (deployment.cluster !== cluster) {
+      throw new SetupError(`DEPLOYMENT_JSON is for ${deployment.cluster}, but CLUSTER is ${cluster}`);
+    }
+    return deployment;
+  }
   const file = path.join(REPO_ROOT, "deployments", `${cluster}.json`);
   if (!existsSync(/*turbopackIgnore: true*/ file)) {
     throw new SetupError(
@@ -72,11 +81,24 @@ export function getServerRpcUrl(cluster: Cluster, deployment: Deployment): strin
  * proxy (provider rate limits, key kept on the server) and the public WebSocket for
  * subscriptions. Otherwise they talk to RPC_URL / the deployment's public endpoint directly.
  */
+export function rpcProxyEnabled(cluster: Cluster = getCluster()): boolean {
+  return cluster === "devnet" && Boolean(process.env.SERVER_RPC_URL) && !process.env.RPC_URL;
+}
+
 function browserRpc(cluster: Cluster, deployment: Deployment): { rpcUrl: string; wsUrl?: string } {
-  if (cluster === "devnet" && process.env.SERVER_RPC_URL && !process.env.RPC_URL) {
+  if (rpcProxyEnabled(cluster)) {
     return { rpcUrl: "/api/rpc", wsUrl: "wss://api.devnet.solana.com/" };
   }
   return { rpcUrl: getRpcUrl(cluster, deployment) };
+}
+
+/**
+ * PUBLIC_DEPLOYMENT=1 (set on public hosts such as Vercel) turns on abuse limits for the routes
+ * that spend the faucet's SOL or the server's API quotas: per-visitor rate limits on /api/faucet
+ * and /api/price, a balance cap on the faucet, and price posts only for wallets with an account.
+ */
+export function publicDeployment(): boolean {
+  return process.env.PUBLIC_DEPLOYMENT === "1";
 }
 
 export function getAppConfig(): AppConfig {
@@ -105,6 +127,10 @@ export function getAppConfig(): AppConfig {
  * price posts. scripts/devnet-setup.ts creates and funds it; the admin key never reaches the app.
  */
 export function loadFaucetKeypair(): Keypair {
+  // Hosted: the key comes from an encrypted environment variable (the keypair file's JSON array).
+  if (process.env.FAUCET_SECRET_KEY) {
+    return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(process.env.FAUCET_SECRET_KEY) as number[]));
+  }
   const file = process.env.FAUCET_KEYPAIR ?? path.join(REPO_ROOT, "keys", "faucet.json");
   if (!existsSync(/*turbopackIgnore: true*/ file)) {
     throw new SetupError(
