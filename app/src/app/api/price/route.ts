@@ -1,14 +1,29 @@
-import { Wallet } from "@coral-xyz/anchor";
+import type { Wallet } from "@coral-xyz/anchor";
 import { HermesClient } from "@pythnetwork/hermes-client";
 import { PythSolanaReceiver } from "@pythnetwork/pyth-solana-receiver";
 import { sendTransactions } from "@pythnetwork/solana-utils";
-import { Connection } from "@solana/web3.js";
+import { Connection, type Keypair, type Transaction, type VersionedTransaction } from "@solana/web3.js";
 import { getCluster, getRpcUrl, loadDeployment, loadFaucetKeypair } from "@/lib/server/env";
 
 const SOL_USD_FEED_ID = "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d";
 const SHARD_ID = 0;
 /** A post this recent is fresh enough for the 30-slot oracle window; reuse it. */
 const REUSE_MS = 3_000;
+
+/** Anchor's NodeWallet isn't in its ESM build; the receiver only needs this much of it. */
+function keypairWallet(payer: Keypair): Wallet {
+  const sign = <T extends Transaction | VersionedTransaction>(tx: T): T => {
+    if ("version" in tx) tx.sign([payer]);
+    else tx.partialSign(payer);
+    return tx;
+  };
+  return {
+    payer,
+    publicKey: payer.publicKey,
+    signTransaction: async (tx) => sign(tx),
+    signAllTransactions: async (txs) => txs.map(sign),
+  } as Wallet;
+}
 
 type PostResult = { signatures: string[]; price: number; publishTime: number };
 
@@ -21,7 +36,7 @@ async function postFreshPrice(apiKey: string): Promise<PostResult> {
   const cluster = getCluster();
   const deployment = loadDeployment(cluster);
   const connection = new Connection(getRpcUrl(cluster, deployment), "confirmed");
-  const wallet = new Wallet(loadFaucetKeypair());
+  const wallet = keypairWallet(loadFaucetKeypair());
   const hermes = new HermesClient(process.env.HERMES_URL ?? "https://hermes.pyth.network", {
     accessToken: apiKey,
   });
