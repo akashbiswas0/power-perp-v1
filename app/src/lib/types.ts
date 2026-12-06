@@ -33,3 +33,6 @@ export type HistoryPoint = {
    * price history, before the app started sampling the on-chain market. */
   mark: number | null;
 };
+
+/** One candle of the SOL² index. t: bucket start, unix seconds. o/h/l/c: USD. */
+export type Candle = { t: number; o: number; h: number; l: number; c: number };
