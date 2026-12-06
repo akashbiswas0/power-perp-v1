@@ -57,39 +57,5 @@ export function linePath(points: Array<[number, number]>): string {
   return points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
 }
 
-/**
- * Smooth line through the points (monotone cubic, the same as d3's curveMonotoneX): it never
- * overshoots between two samples, so the curve never shows a price that wasn't there.
- */
-export function smoothPath(points: Array<[number, number]>): string {
-  const n = points.length;
-  if (n < 3) return linePath(points);
-  const sign = (v: number) => (v > 0 ? 1 : v < 0 ? -1 : 0);
-  const tangent = new Array<number>(n).fill(0);
-  for (let i = 1; i < n - 1; i++) {
-    const h0 = points[i][0] - points[i - 1][0];
-    const h1 = points[i + 1][0] - points[i][0];
-    const s0 = h0 ? (points[i][1] - points[i - 1][1]) / h0 : 0;
-    const s1 = h1 ? (points[i + 1][1] - points[i][1]) / h1 : 0;
-    const p = h0 + h1 ? (s0 * h1 + s1 * h0) / (h0 + h1) : 0;
-    tangent[i] = (sign(s0) + sign(s1)) * Math.min(Math.abs(s0), Math.abs(s1), 0.5 * Math.abs(p)) || 0;
-  }
-  const end = (a: number, b: number, t: number) => {
-    const h = points[b][0] - points[a][0];
-    return h ? ((3 * (points[b][1] - points[a][1])) / h - t) / 2 : t;
-  };
-  tangent[0] = end(0, 1, tangent[1]);
-  tangent[n - 1] = end(n - 2, n - 1, tangent[n - 2]);
-  const f = (v: number) => v.toFixed(1);
-  let d = `M${f(points[0][0])},${f(points[0][1])}`;
-  for (let i = 0; i < n - 1; i++) {
-    const [x0, y0] = points[i];
-    const [x1, y1] = points[i + 1];
-    const dx = (x1 - x0) / 3;
-    d += `C${f(x0 + dx)},${f(y0 + dx * tangent[i])} ${f(x1 - dx)},${f(y1 - dx * tangent[i + 1])} ${f(x1)},${f(y1)}`;
-  }
-  return d;
-}
-
 export const clock = (t: number) =>
   new Date(t).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
