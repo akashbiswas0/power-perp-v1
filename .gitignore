@@ -20,3 +20,6 @@ vendor
 .env
 .env.*
 !.env.example
+
+# power-perp: per-machine local deployment (mint keypair lives in keys/)
+deployments/localnet.json
