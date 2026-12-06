@@ -1,0 +1,45 @@
+# SOL² Perp UI
+
+Minimal Next.js 16 (App Router) front end for the SOL² power perp: market stats, deposit and
+withdraw, long/short against Drift's AMM, position with PnL and funding, a 24 h index-vs-mark
+chart, and a payoff explainer. Phase 5 of `docs/implementation-plan.md`.
+
+![SOL² Perp UI on localnet](../docs/img/ui-localnet.png)
+
+## Run it
+
+```sh
+# 1. a market to talk to (see docs/devnet.md): local validator + setup, or the devnet deployment
+scripts/start-localnet.sh --static-price          # in another terminal
+cd scripts && CLUSTER=localnet yarn setup && cd ..
+
+# 2. the UI
+cd app
+yarn install
+cp .env.example .env.local                        # CLUSTER, optional PYTH_API_KEY
+yarn build && yarn start -p 3417                  # or: yarn dev -p 3417
+```
+
+`CLUSTER` (`localnet` or `devnet`) picks `../deployments/<cluster>.json` at request time.
+
+## How it works
+
+- **Browser:** the local Drift SDK (`link:../sdk`) with a polling `DriftClient` per connected wallet.
+  - Orders are `placeAndTakePerpOrder` market orders with `FullFill`, so an order the AMM can't fill reverts instead of succeeding empty.
+  - Close sends the reduce-only order plus `settle_multiple_pnls(TrySettle)` in one transaction.
+  - The first deposit runs `initializeUserAccountAndDepositCollateral`.
+- **Wallets:** Phantom and Solflare through the wallet adapter. On localnet (or with `DEV_WALLET=1`) there is also a test-only *Dev wallet*: a keypair kept in localStorage.
+- **Server routes** (Node; only `keys/faucet.json` and `PYTH_API_KEY` live here):
+  - `POST /api/faucet` sends 10,000 mock USDC from the faucet treasury that `scripts/devnet-setup.ts` funds, plus 2 SOL on localnet. One request per wallet every 30 s.
+  - `POST /api/price` posts the latest Hermes SOL/USD update to the oracle before a trade. It needs `PYTH_API_KEY`.
+  - `GET /api/history` returns index and mark samples taken every 10 s and kept for 24 h in `.data/`.
+
+## Check it
+
+```sh
+yarn lint
+UI_URL=http://127.0.0.1:3417 node e2e/ui-smoke.mjs   # two dev wallets: long and short $1k at 3x, then close
+```
+
+The smoke test drives your installed Chrome via `playwright-core` (no browser download) and
+writes screenshots to `e2e/screenshots/`.
