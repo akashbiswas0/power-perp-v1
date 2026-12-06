@@ -46,22 +46,23 @@ export function Dashboard({ config }: { config: AppConfig }) {
           <PanelBoundary name="market">
             <MarketPanel />
           </PanelBoundary>
+          {/* DOM order = small-screen order (trade, account, chart, position, payoff), so tab
+              order matches what's on screen; on large screens the trade column moves right. */}
           <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-            <div className="flex min-w-0 flex-col gap-4">
-              <PanelBoundary name="chart">
-                <PriceChart />
-              </PanelBoundary>
-              <PanelBoundary name="position">
-                <PositionPanel />
-              </PanelBoundary>
-            </div>
-            {/* Trade first on narrow screens. */}
-            <div className="order-first flex flex-col gap-4 lg:order-none">
+            <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1">
               <PanelBoundary name="trade">
                 <TradeBox />
               </PanelBoundary>
               <PanelBoundary name="account">
                 <AccountPanel />
+              </PanelBoundary>
+            </div>
+            <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
+              <PanelBoundary name="chart">
+                <PriceChart />
+              </PanelBoundary>
+              <PanelBoundary name="position">
+                <PositionPanel />
               </PanelBoundary>
               <PanelBoundary name="payoff">
                 <PayoffChart />
