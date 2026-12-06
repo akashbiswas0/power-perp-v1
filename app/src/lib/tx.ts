@@ -67,3 +67,12 @@ export function describeTxError(error: unknown): TxFailure {
   }
   return { cancelled: false, title: "Transaction failed", detail: message.slice(0, 240) };
 }
+
+/** A failure that a fresh price update fixes: a newer price landed first, so the AMM didn't fill. */
+export function isStalePriceFailure(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  const logs: string[] = (error as { logs?: string[] })?.logs ?? [];
+  return /UpdatesNotMonotonic|PlaceAndTakeOrderSuccessConditionFailed|AMM cannot fill/i.test(
+    `${message}\n${logs.join("\n")}`,
+  );
+}
