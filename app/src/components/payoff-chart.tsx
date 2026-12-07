@@ -16,7 +16,7 @@ const signed = (v: number, decimals = 0) =>
   `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(decimals)}%`;
 
 function LineKey({ color }: { color: string }) {
-  return <span aria-hidden="true" className="inline-block h-0.5 w-3 rounded-full" style={{ background: color }} />;
+  return <span aria-hidden="true" className="inline-block h-0.5 w-3" style={{ background: color }} />;
 }
 
 /**

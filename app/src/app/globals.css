@@ -83,6 +83,8 @@
 }
 
 .dark {
+    /* The trading app (the only page in .dark) is square-cornered: every radius token is 0 there. */
+    --radius: 0px;
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
@@ -171,6 +173,12 @@
 .dark .wallet-adapter-modal-list .wallet-adapter-button {
   background: transparent;
   color: var(--foreground);
+}
+.dark .wallet-adapter-dropdown-list,
+.dark .wallet-adapter-dropdown-list-item,
+.dark .wallet-adapter-modal-wrapper,
+.dark .wallet-adapter-modal-button-close {
+  border-radius: var(--radius-lg);
 }
 .dark .wallet-adapter-modal-title {
   font-size: 1.125rem;

@@ -269,7 +269,7 @@ export function PriceChart() {
           <CardTitle className="flex items-center gap-2">
             <h2>SOL² index</h2>
             <span
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs font-normal text-muted-foreground"
+              className="inline-flex items-center gap-1.5 border border-border px-2 py-0.5 text-xs font-normal text-muted-foreground"
               aria-label={live === "live" ? "Live" : live === "retrying" ? "Reconnecting" : "Connecting"}
             >
               <span

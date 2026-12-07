@@ -19,7 +19,7 @@ export function Header() {
           </h1>
           <span
             className={cn(
-              "rounded-full border px-2 py-0.5 text-xs font-medium",
+              "border px-2 py-0.5 text-xs font-medium",
               devnet
                 ? "border-amber-400/40 bg-amber-400/10 text-amber-300"
                 : "border-sky-400/40 bg-sky-400/10 text-sky-300",
