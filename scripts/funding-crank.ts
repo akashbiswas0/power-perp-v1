@@ -1,14 +1,17 @@
-// Keeper for the SOL² market. Each iteration:
+// Keeper for the SOL² market. Each iteration (every 45 s):
 //   1. posts a fresh SOL/USD price from Hermes (only if PYTH_API_KEY is set)
-//   2. cranks update_amms: keeps the AMM re-pegged toward the oracle and its mark/oracle TWAPs
-//      accruing. Drift also refuses funding updates when the AMM hasn't been updated within
-//      funding_period slots.
-//   3. calls updateFundingRate once Drift's on-the-hour funding window opens
+//   2. samples the mark's average with update_perp_bid_ask_twap. That also re-pegs the AMM and
+//      settles funding when the hour comes, so funding reflects the whole hour's prices rather
+//      than the moment of settlement. The program accepts it only from a keeper with 1,000 USDC
+//      staked in the insurance fund (scripts/risk-settings.ts stakes it). Samples must stay under
+//      60 s apart: further apart, the program pulls the mark's average toward the oracle's.
+//      Without the stake, or when the mark's average hasn't moved, it cranks update_amms instead.
+//   3. calls updateFundingRate if the funding window is open and step 2 didn't settle it
 //
-//   CLUSTER=devnet   yarn crank              loop every 60 s (CRANK_INTERVAL_S overrides)
+//   CLUSTER=devnet   yarn crank              loop every 45 s (CRANK_INTERVAL_S overrides)
 //   CLUSTER=localnet yarn crank --once
 //
-// Signs with KEEPER_KEYPAIR (default keys/admin.json); all three instructions are permissionless.
+// Signs with KEEPER_KEYPAIR (default keys/admin.json); all these instructions are permissionless.
 import { Wallet as AnchorWallet } from '@coral-xyz/anchor';
 import {
 	BulkAccountLoader,
@@ -17,8 +20,11 @@ import {
 	OracleSource,
 	PRICE_PRECISION,
 	PublicKey,
+	QUOTE_PRECISION,
 	Wallet,
 	calculateReservePrice,
+	getSquaredIndexCarryInfo,
+	getUserStatsAccountPublicKey,
 } from '@drift-labs/sdk';
 import { Connection } from '@solana/web3.js';
 import { readFileSync } from 'fs';
@@ -32,7 +38,9 @@ const deployment = JSON.parse(
 );
 const RPC_URL = process.env.RPC_URL ?? deployment.rpcUrl;
 const MARKET_INDEX = 0;
-const INTERVAL_S = Number(process.env.CRANK_INTERVAL_S ?? 60);
+const INTERVAL_S = Number(process.env.CRANK_INTERVAL_S ?? 45);
+// update_perp_bid_ask_twap's requirement (programs/drift/src/instructions/keeper.rs)
+const MIN_IF_STAKE = QUOTE_PRECISION.muln(1000);
 
 /** Port of Drift's on_the_hour_update (programs/drift/src/math/helpers.rs). */
 export function secondsUntilFunding(
@@ -84,6 +92,16 @@ async function main() {
 	});
 	await drift.subscribe();
 	const hermes = process.env.PYTH_API_KEY ? hermesClient() : undefined;
+
+	const stats = await drift.program.account.userStats.fetchNullable(
+		getUserStatsAccountPublicKey(drift.program.programId, keeper.publicKey)
+	);
+	const canSample = !!stats && (stats.ifStakedQuoteAssetAmount as typeof MIN_IF_STAKE).gte(MIN_IF_STAKE);
+	console.log(
+		canSample
+			? 'sampling the mark average every iteration (keeper has the insurance fund stake)'
+			: 'keeper has no 1,000 USDC insurance fund stake: cranking update_amms only (run scripts/risk-settings.ts)'
+	);
 	if (!hermes) {
 		console.warn(
 			'PYTH_API_KEY not set: not posting prices; relying on Pyth sponsored updates'
@@ -96,8 +114,24 @@ async function main() {
 			if (hermes) {
 				await postSolPrice(connection, new AnchorWallet(keeper), hermes);
 			}
-			await drift.updateAMMs([MARKET_INDEX]);
+			const fundedBefore = drift.getPerpMarketAccount(MARKET_INDEX).amm.lastFundingRateTs.toNumber();
+			let sampled = false;
+			if (canSample) {
+				try {
+					await drift.updatePerpBidAskTwap(MARKET_INDEX, []);
+					sampled = true;
+				} catch (e) {
+					// "unchanged" within 60 s is harmless: re-peg with update_amms instead
+					if (!/CantUpdatePerpBidAskTwap|0x186d/.test(`${(e as Error).message} ${((e as { logs?: string[] }).logs ?? []).join(' ')}`))
+						console.error(`${stamp} mark sampling failed: ${(e as Error).message}`);
+				}
+			}
+			if (!sampled) await drift.updateAMMs([MARKET_INDEX]);
 			await drift.fetchAccounts();
+			if (drift.getPerpMarketAccount(MARKET_INDEX).amm.lastFundingRateTs.toNumber() !== fundedBefore) {
+				// the sampling call settles funding itself when the hour comes
+				console.log(`${stamp} funding updated (with the mark sample)`);
+			}
 
 			const market = drift.getPerpMarketAccount(MARKET_INDEX);
 			const slot = await connection.getSlot();
@@ -117,6 +151,7 @@ async function main() {
 			}
 
 			const amm = drift.getPerpMarketAccount(MARKET_INDEX).amm;
+			const carry = getSquaredIndexCarryInfo(drift.getPerpMarketAccount(MARKET_INDEX));
 			const oracleData = drift.getOracleDataForPerpMarket(MARKET_INDEX);
 			const mark = calculateReservePrice(
 				drift.getPerpMarketAccount(MARKET_INDEX),
@@ -136,9 +171,9 @@ async function main() {
 					4
 				)} | mark premium ${premiumPct.toFixed(3)}% | ` +
 					`oracle age ${slot - oracleData.slot.toNumber()} slots | ` +
-					`last funding ${fundingPctPerHour.toFixed(
-						5
-					)}%/h | next funding in ${wait} s`
+					`last funding ${fundingPctPerHour.toFixed(5)}%/h | ` +
+					`SOL vol ${(carry.volatility * 100).toFixed(1)}% → carry ${(carry.annualRate * 100).toFixed(1)}%/yr | ` +
+					`${sampled ? 'mark sampled' : 'amm cranked'} | next funding in ${wait} s`
 			);
 		} catch (e) {
 			console.error(`${stamp} crank error: ${(e as Error).message}`);
