@@ -5,7 +5,6 @@
 //   CLUSTER=localnet yarn smoke:trade
 //   CLUSTER=devnet   yarn smoke:trade      (with PYTH_API_KEY: each order carries its own Pyth
 //                                          price update, see pyth-atomic.ts)
-import { Wallet as AnchorWallet } from '@coral-xyz/anchor';
 import {
 	BASE_PRECISION,
 	BN,
@@ -13,7 +12,6 @@ import {
 	DriftClient,
 	OracleSource,
 	PRICE_PRECISION,
-	PlaceAndTakeOrderSuccessCondition,
 	PositionDirection,
 	PublicKey,
 	QUOTE_PRECISION,
@@ -35,7 +33,7 @@ import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { HermesClient } from '@pythnetwork/hermes-client';
 import { hermesClient, loadKeypair } from './post-pyth-price';
-import { isStalePriceFailure, prepareAtomicPriceUpdate } from './pyth-atomic';
+import { placeAndTakeWithPrice } from './pyth-atomic';
 
 const CLUSTER = process.env.CLUSTER ?? 'devnet';
 const ROOT = join(__dirname, '..');
@@ -65,61 +63,17 @@ function traderKeypair(name: string): Keypair {
 	return loadKeypair(path);
 }
 
-/**
- * Market order against the AMM, FullFill: it fills completely or the transaction reverts.
- * With Hermes, the order carries its own price update (pyth-atomic.ts) and is retried if a newer
- * price landed between preparing the update and the order (Pyth's sponsor posts every ~40 s).
- */
-async function placeAndTake(
+/** Market order against the AMM (see placeAndTakeWithPrice in pyth-atomic.ts). */
+function placeAndTake(
 	drift: DriftClient,
 	connection: Connection,
 	trader: Keypair,
 	hermes: HermesClient | undefined,
 	orderParams: ReturnType<typeof getMarketOrderParams>
 ): Promise<string> {
-	for (let attempt = 1; ; attempt++) {
-		const pre = hermes
-			? await prepareAtomicPriceUpdate(
-					connection,
-					new AnchorWallet(trader),
-					hermes,
-					trader.publicKey
-			  )
-			: undefined;
-		try {
-			const orderIx = await drift.getPlaceAndTakePerpOrderIx(
-				orderParams,
-				undefined,
-				undefined,
-				PlaceAndTakeOrderSuccessCondition.FullFill
-			);
-			const tx = await drift.buildTransaction(
-				pre ? [pre.instruction, orderIx] : [orderIx]
-			);
-			// Measure against the 1,232-byte limit (the SDK sets payer and blockhash again when sending).
-			const legacy = tx as Transaction;
-			legacy.feePayer = trader.publicKey;
-			legacy.recentBlockhash = (
-				await connection.getLatestBlockhash()
-			).blockhash;
-			const size = legacy.serialize({
-				requireAllSignatures: false,
-				verifySignatures: false,
-			}).length;
-			console.log(
-				`  order tx ${size} bytes${
-					pre ? ` (with price update, $${pre.price.toFixed(4)})` : ''
-				}`
-			);
-			const { txSig } = await drift.sendTransaction(tx, [], drift.opts);
-			return txSig;
-		} catch (e) {
-			if (attempt >= 3 || !isStalePriceFailure(e)) throw e;
-			console.log(`  attempt ${attempt}: a newer price landed first, retrying`);
-		} finally {
-			await pre?.close().catch(() => undefined);
-		}
-	}
+	return placeAndTakeWithPrice(drift, connection, trader, hermes, orderParams, (line) =>
+		console.log(line)
+	);
 }
 
 async function main() {

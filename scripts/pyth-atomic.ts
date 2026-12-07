@@ -10,6 +10,11 @@
 // updatePriceFeed instruction for the caller's own transaction. That instruction's only signer
 // is `payer`, so a trader can put it in front of placeAndTake and sign once.
 import { Wallet } from '@coral-xyz/anchor';
+import {
+	DriftClient,
+	OptionalOrderParams,
+	PlaceAndTakeOrderSuccessCondition,
+} from '@drift-labs/sdk';
 import { HermesClient } from '@pythnetwork/hermes-client';
 import {
 	parseAccumulatorUpdateData,
@@ -25,7 +30,13 @@ import {
 	TransactionBuilder,
 	sendTransactions,
 } from '@pythnetwork/solana-utils';
-import { Connection, PublicKey, TransactionInstruction } from '@solana/web3.js';
+import {
+	Connection,
+	Keypair,
+	PublicKey,
+	Transaction,
+	TransactionInstruction,
+} from '@solana/web3.js';
 import { SHARD_ID, SOL_USD_FEED_ID } from './post-pyth-price';
 
 export type AtomicPriceUpdate = {
@@ -111,4 +122,61 @@ export function isStalePriceFailure(error: unknown): boolean {
 	return /UpdatesNotMonotonic|PlaceAndTakeOrderSuccessConditionFailed|AMM cannot fill/i.test(
 		text
 	);
+}
+
+/**
+ * Market order against the AMM, FullFill: it fills completely or the transaction reverts.
+ * With Hermes, the order carries its own price update and is retried if a newer price landed
+ * between preparing the update and the order (Pyth's sponsor posts every ~40 s). Without Hermes
+ * (localnet) it's a plain placeAndTake.
+ */
+export async function placeAndTakeWithPrice(
+	drift: DriftClient,
+	connection: Connection,
+	signer: Keypair,
+	hermes: HermesClient | undefined,
+	orderParams: OptionalOrderParams,
+	log: (line: string) => void = () => undefined
+): Promise<string> {
+	for (let attempt = 1; ; attempt++) {
+		const pre = hermes
+			? await prepareAtomicPriceUpdate(
+					connection,
+					new Wallet(signer),
+					hermes,
+					signer.publicKey
+			  )
+			: undefined;
+		try {
+			const orderIx = await drift.getPlaceAndTakePerpOrderIx(
+				orderParams,
+				undefined,
+				undefined,
+				PlaceAndTakeOrderSuccessCondition.FullFill
+			);
+			const tx = await drift.buildTransaction(
+				pre ? [pre.instruction, orderIx] : [orderIx]
+			);
+			// Measure against the 1,232-byte limit (the SDK sets payer and blockhash again when sending).
+			const legacy = tx as Transaction;
+			legacy.feePayer = signer.publicKey;
+			legacy.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
+			const size = legacy.serialize({
+				requireAllSignatures: false,
+				verifySignatures: false,
+			}).length;
+			log(
+				`  order tx ${size} bytes${
+					pre ? ` (with price update, $${pre.price.toFixed(4)})` : ''
+				}`
+			);
+			const { txSig } = await drift.sendTransaction(tx, [], drift.opts);
+			return txSig;
+		} catch (e) {
+			if (attempt >= 3 || !isStalePriceFailure(e)) throw e;
+			log(`  attempt ${attempt}: a newer price landed first, retrying`);
+		} finally {
+			await pre?.close().catch(() => undefined);
+		}
+	}
 }
