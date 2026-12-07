@@ -209,7 +209,10 @@ async function main() {
 	await admin.unsubscribe();
 }
 
-main().catch((e) => {
+// exit explicitly: web3.js keeps the WebSocket it opened for confirmations alive
+main()
+	.then(() => process.exit(0))
+	.catch((e) => {
 	console.error(String((e as Error)?.message ?? e).replace(/(api-key=)[^&"\s]+/gi, '$1<hidden>'));
 	process.exit(1);
 });

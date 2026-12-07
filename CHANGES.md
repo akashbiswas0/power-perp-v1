@@ -315,3 +315,4 @@ Design, derivations and test results: [docs/funding-design.md](docs/funding-desi
 | `app/src/components/position-panel.tsx`, `app/src/lib/drift/views.ts` | The position's carry per day | |
 | `app/src/app/api/candles/route.ts`, `app/src/components/price-chart.tsx` | Fresh Coinbase candles on every call; the chart's refresh redraws every bar and keeps the view | A hole could stay in the 1-minute chart |
 | `app/src/components/landing/sections.tsx`, `README.md`, `docs/funding-design.md` (new) | Describe the carry | |
+| `scripts/deploy-program.ts`, `scripts/risk-settings.ts` | Exit when done | web3.js keeps the WebSocket it opened for confirmations alive, so both runs on devnet finished their work and then never exited |

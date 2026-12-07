@@ -328,7 +328,10 @@ async function main() {
 	);
 }
 
-main().catch((e) => {
+// exit explicitly: web3.js keeps the WebSocket it opened for confirmations alive
+main()
+	.then(() => process.exit(0))
+	.catch((e) => {
 	console.error(e instanceof Error ? e.message : e);
 	process.exit(1);
 });
