@@ -4,7 +4,7 @@ A perpetual future on SOL², the square of the SOL/USD price, live on Solana dev
 
 **Live:** https://sol2-perp.vercel.app (devnet, mock USDC). The trading app is at `/trade`.
 
-A long position gains about twice SOL's move on small moves, and more on large rallies: SOL +10% means SOL² +21%, and SOL −10% means SOL² −19%. Longs pay for that convexity through funding, which keeps the mark price anchored to the squared index.
+A long position gains about twice SOL's move on small moves, and more on large rallies: SOL +10% means SOL² +21%, and SOL −10% means SOL² −19%. Longs pay for that convexity through funding: SOL's variance, measured on-chain from the oracle, about 49% a year at 70% volatility. Funding also charges the mark–index premium, which keeps the mark anchored to the squared index.
 
 ![SOL² Perp trading UI on devnet](docs/img/ui-devnet.png)
 
@@ -13,9 +13,9 @@ A long position gains about twice SOL's move on small moves, and more on large r
 - **Index.** The program reads Pyth's SOL/USD price and squares it on-chain (the `PythPullSquared` oracle source), with confidence 2·p·c.
 - **Fresh prices.** Every trade carries its own Pyth price update in the same transaction, so the order fills against the AMM at once.
 - **Mark.** An AMM pegged to the SOL² index quotes long and short prices.
-- **Funding.** Settled every hour from the mark–index premium: when the mark trades above the index, longs pay shorts. The base protocol also adds a fixed offset of about 7.3% a year, paid by longs.
-- **Margin.** Collateral is mock USDC. Initial margin is 20% (up to 5x leverage) and maintenance margin is 10%.
-- **Keepers.** A funding crank posts prices and updates funding. A liquidator checks every account.
+- **Funding.** Settled every hour: the mark–index premium plus the convexity carry, SOL's annualized variance σ², which longs pay (σ²/365 a day). The program measures σ² itself at each funding update: squared hourly returns of SOL, scaled by the time between updates, capped at 20σ per sample, averaged with a 7-day half-life. This replaces the base protocol's fixed 7.3% a year. See [docs/funding-design.md](docs/funding-design.md).
+- **Margin and limits.** Collateral is mock USDC. Initial margin is 20% (up to 5x leverage) and maintenance margin is 10%, rising for large positions (size-based margin). Open interest is capped by the fee pool and the insurance fund, which covers bad debt.
+- **Keepers.** A crank posts prices and samples the mark's average every 45 s, so funding reflects the whole hour; it settles funding on the hour. A liquidator checks every account every 15 s and runs the full sequence: take the position over, take the deposit for negative PnL, resolve bankruptcy.
 
 ## Repository layout
 
@@ -24,7 +24,8 @@ A long position gains about twice SOL's move on small moves, and more on large r
 | `programs/drift` | The on-chain program, with the `PythPullSquared` oracle source and its unit tests |
 | `sdk` | TypeScript SDK, including `PythPullSquaredClient` |
 | `tests/powerPerp.ts` | Bankrun tests: pricing, trades, PnL on the squared index, funding, liquidation |
-| `scripts` | SBPF v3 build and deploy, devnet setup, funding crank, liquidator, smoke trades |
+| `tests/powerPerpCarry.ts` | Bankrun tests: the measured-volatility carry, keeper sampling, insurance fund, open-interest cap, size-based margin, liquidation through bankruptcy |
+| `scripts` | SBPF v3 build and deploy, devnet setup, risk settings, funding crank, liquidator, smoke trades |
 | `app` | Next.js trading UI: faucet, deposit and withdraw, leveraged longs and shorts, positions, price and payoff charts |
 | `deployments/devnet.json` | Devnet addresses |
 | `docs` | Research notes, implementation plan, oracle guard rails, devnet runbook |
@@ -62,8 +63,9 @@ scripts/build-program.sh                   # SBPF v3 build → target/devnet/dri
 cd scripts && yarn install
 CLUSTER=devnet npx tsx deploy-program.ts   # deploy the program (see docs/devnet.md)
 CLUSTER=devnet yarn setup                  # mock USDC, state, SOL²-PERP market
+CLUSTER=devnet yarn risk-settings          # tier C, insurance fund, OI cap, fees (DRY_RUN=1 to preview)
 CLUSTER=devnet yarn smoke:trade            # a long and a short against the AMM
-CLUSTER=devnet yarn crank                  # keep running: funding
+CLUSTER=devnet yarn crank                  # keep running: prices, mark sampling, funding
 CLUSTER=devnet yarn liquidator             # keep running: liquidations
 ```
 
@@ -86,6 +88,7 @@ yarn build && yarn start -p 3417                       # landing page http://loc
 
 - [Implementation plan](docs/implementation-plan.md): the phases and what each one delivers
 - [Research notes](docs/research-notes.md): power perps and fair funding
+- [Funding design](docs/funding-design.md): the convexity carry, keeper sampling and the 5x risk settings, with test results
 - [Oracle guard rails](docs/oracle-guardrails.md): how the program's oracle checks behave on a squared index
 - [Devnet runbook](docs/devnet.md): build, deploy, market parameters, keepers
 - [End-to-end run](docs/e2e.md): Phase 6 on devnet: fills, funding, PnL vs SOL² math, screenshots, deviations
@@ -93,7 +96,7 @@ yarn build && yarn start -p 3417                       # landing page http://loc
 
 ## Status
 
-Phases 0–6 are done: squared oracle, SDK, tests, devnet deployment with keepers, the trading UI, and an end-to-end run on devnet through two funding updates ([results](docs/e2e.md)). In that run, the index and PnL matched SOL² math to the cent. Funding barely reflected demand, because the AMM re-pegs the mark to the index every minute and the mark TWAP is sampled only at fills and funding updates. Those are the next things to work on, along with hosting the keepers.
+Phases 0–6 are done: squared oracle, SDK, tests, devnet deployment with keepers, the trading UI, and an end-to-end run on devnet through two funding updates ([results](docs/e2e.md)). In that run, the index and PnL matched SOL² math to the cent, and funding barely reflected demand. The funding upgrade addresses that: the measured-volatility carry, keeper sampling of the mark's average, and the 5x risk settings ([design](docs/funding-design.md)). The keepers run on a hosted server.
 
 ## License
 

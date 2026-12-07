@@ -294,3 +294,24 @@ Open items from the run (details in docs/e2e.md):
 - **Re-peg pinning:** curve update intensity 100 pins the mark to the index, so funding barely reflects demand for the long side. A lower intensity is untested.
 - **Fee pool:** it needs a buffer on a new market.
 - **Keepers:** they run on one machine.
+
+## Funding upgrade: the convexity carry, keeper sampling, 5x risk settings
+
+Design, derivations and test results: [docs/funding-design.md](docs/funding-design.md).
+
+| File | Change | Why |
+|---|---|---|
+| `programs/drift/src/math/carry.rs` (new), `math/carry/tests.rs` (new), `math/mod.rs`, `math/constants.rs` | The underlying's variance, measured from the oracle at each funding update: log return of S from two prices of S², time-scaled samples, a 20σ cap, weights halving every 7 days, divided by the weight sum. Integer math | Longs on S² earn σ² a year from convexity; funding charges it. The old fixed 7.3% paid shorts back 6% of the convexity cost over 2021–26 |
+| `programs/drift/src/state/perp_market.rs`, `state/perp_market/tests.rs`, `instructions/admin.rs` | Three fields in 16 of the market account's 22 spare bytes (size unchanged); `get_funding_offset` / `get_funding_offset_rate`, which return the carry for `PythPullSquared` markets and the fixed offset otherwise; `update_underlying_variance`; the trigger-price basis takes out the carry | No migration: zero spare bytes mean "no estimate yet". Other markets, and upstream's tests, are unchanged |
+| `programs/drift/src/controller/funding.rs` | Samples the variance at each funding update, then adds the carry in place of the fixed offset, inside the tier clamp | |
+| `sdk/src/math/carry.ts` (new), `math/funding.ts`, `math/market.ts`, `types.ts`, `constants/numericConstants.ts`, `index.ts`, `idl/drift.json`, `tests/math/carry.ts` (new) | Mirrors the program integer for integer; the "Next funding" estimate includes the sample the next update will take; IDL regenerated (identical to the build's apart from metadata) | The UI and keepers show what the program will charge |
+| `tests/powerPerpCarry.ts` (new) | 14 bankrun tests on the real program | |
+| `scripts/funding-crank.ts` | Every 45 s: post a price, then `update_perp_bid_ask_twap` (samples the mark's average, re-pegs, settles funding on the hour); logs the measured volatility | Funding reflects the hour, not the moment of settlement. Needs the keeper's 1,000 USDC insurance stake |
+| `scripts/liquidator.ts` | Every 15 s: take the position over, take the deposit for negative PnL, resolve bankruptcy, then close what it took over; posts a fresh price first; loads the admin key only to mint | Bad debt was never recognized before; tier C lets the insurance fund pay it |
+| `scripts/risk-settings.ts` (new), `scripts/package.json` | `yarn risk-settings` (`DRY_RUN=1` to preview): tier C, insurance fund to $5,000 (keeper 1,000 + seed), max insurance claim, open-interest cap = (fee pool + fund) / 16.7%, liquidator fee 1%, imf 0.02. Idempotent | Derived limits for 5x |
+| `scripts/pyth-atomic.ts`, `scripts/smoke-trade.ts` | `placeAndTakeWithPrice` moved into the shared module | The liquidator closes positions the same way |
+| `app/src/lib/server/env.ts`, `app/src/lib/types.ts`, `app/src/app/api/rpc/route.ts`, `app/src/lib/rpc.ts`, `app/src/lib/drift/provider.tsx`, `app/src/lib/tx.ts`, `app/README.md` | On the hosted site, transactions (blockhash, send, confirm) go through `/api/rpc` (same-site only, 60 calls a minute per IP, transaction methods only) while reads stay on the public RPC; polling pauses in hidden tabs; rate-limited calls retry and the toast says "Network busy"; optional `WS_URL` | Two tabs or a shared IP made trades fail with a raw 429 |
+| `app/src/components/market-panel.tsx` | "Static test price" only on localnet; the convexity carry (measured volatility, what longs pay a year and a day) | |
+| `app/src/components/position-panel.tsx`, `app/src/lib/drift/views.ts` | The position's carry per day | |
+| `app/src/app/api/candles/route.ts`, `app/src/components/price-chart.tsx` | Fresh Coinbase candles on every call; the chart's refresh redraws every bar and keeps the view | A hole could stay in the 1-minute chart |
+| `app/src/components/landing/sections.tsx`, `README.md`, `docs/funding-design.md` (new) | Describe the carry | |

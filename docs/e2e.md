@@ -1,5 +1,9 @@
 # End-to-end run on devnet (Phase 6)
 
+> This run used the funding before the funding upgrade: the premium plus a fixed 7.3% a year, with the
+> mark's average sampled only at fills and settlements. The upgrade replaced the fixed part with the
+> measured-volatility carry and samples the mark every 45 s; see [funding-design.md](funding-design.md).
+
 On December 6, 2026, from 12:17 to 14:02 UTC, three wallets traded the SOL² market on devnet through the trading UI:
 - A went long $1,000 at 3x, and B went short $1,000 at 3x.
 - C went long $10,000, so that longs outnumbered shorts.

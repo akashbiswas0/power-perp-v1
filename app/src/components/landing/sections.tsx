@@ -61,7 +61,7 @@ export function PayoffSection() {
           <p className="mt-6 max-w-md text-ink-soft">
             SOL² follows (1 + r)² − 1 = 2r + r². The r² term is never negative, so a long gains a little more than
             twice SOL&apos;s move on the way up and loses a little less on the way down. Longs pay for that convexity
-            through funding.
+            through funding: SOL&apos;s variance, measured on-chain, about 49% a year at 70% volatility.
           </p>
           <dl className="mt-10 grid grid-cols-3 border-t border-dashed border-rule">
             {MOVES.map((m) => (
@@ -91,7 +91,7 @@ const STEPS = [
   },
   {
     title: "Funding every hour",
-    text: "When the mark trades above the index, longs pay shorts, which pulls the mark back toward the index.",
+    text: "Longs pay the convexity carry, SOL's variance measured on-chain from the same oracle. On top, when the mark trades above the index, longs pay shorts, which pulls the mark back.",
   },
 ];
 
@@ -125,8 +125,8 @@ export function HowItWorks() {
 const SPECS: { term: string; detail: ReactNode }[] = [
   { term: "Index", detail: "(SOL / USD)², from Pyth's SOL/USD feed" },
   { term: "Contract", detail: "One unit of the SOL² index, settled in USDC" },
-  { term: "Leverage", detail: "Up to 5×: 20% initial margin, 10% maintenance" },
-  { term: "Funding", detail: "Hourly, from the mark–index premium" },
+  { term: "Leverage", detail: "Up to 5×: 20% initial margin, 10% maintenance, more for large positions" },
+  { term: "Funding", detail: "Hourly: SOL's measured variance (σ²/365 a day) plus the mark–index premium" },
   { term: "Fees", detail: "0.10% taker" },
   { term: "Network", detail: "Solana devnet, with mock USDC from the in-app faucet" },
   {
