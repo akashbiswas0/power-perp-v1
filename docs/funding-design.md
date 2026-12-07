@@ -81,7 +81,8 @@ the mark's average toward the oracle's.
 | Margins | 20% initial, 10% maintenance | Unchanged |
 
 The liquidator runs the full sequence every 15 s: take the position over, take the deposit for
-negative PnL, resolve bankruptcy (the insurance fund pays), then close what it took over.
+negative PnL, resolve bankruptcy (the insurance fund pays), then close what it took over. It also
+clears expired orders, so their margin isn't held until the trader's next order.
 
 ## Not covered
 

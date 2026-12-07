@@ -15,7 +15,7 @@ A long position gains about twice SOL's move on small moves, and more on large r
 - **Mark.** An AMM pegged to the SOL² index quotes long and short prices.
 - **Funding.** Settled every hour: the mark–index premium plus the convexity carry, SOL's annualized variance σ², which longs pay (σ²/365 a day). The program measures σ² itself at each funding update: squared hourly returns of SOL, scaled by the time between updates, capped at 20σ per sample, averaged with a 7-day half-life. This replaces the base protocol's fixed 7.3% a year. See [docs/funding-design.md](docs/funding-design.md).
 - **Margin and limits.** Collateral is mock USDC. Initial margin is 20% (up to 5x leverage) and maintenance margin is 10%, rising for large positions (size-based margin). Open interest is capped by the fee pool and the insurance fund, which covers bad debt.
-- **Keepers.** A crank posts prices and samples the mark's average every 45 s, so funding reflects the whole hour; it settles funding on the hour. A liquidator checks every account every 15 s and runs the full sequence: take the position over, take the deposit for negative PnL, resolve bankruptcy. It then closes what it took over in pieces the AMM can fill at once.
+- **Keepers.** A crank posts prices and samples the mark's average every 45 s, so funding reflects the whole hour; it settles funding on the hour. A liquidator checks every account every 15 s and runs the full sequence: take the position over, take the deposit for negative PnL, resolve bankruptcy. It then closes what it took over in pieces the AMM can fill at once, and clears expired orders, which otherwise keep their margin held until the trader's next order.
 
 ## Repository layout
 
