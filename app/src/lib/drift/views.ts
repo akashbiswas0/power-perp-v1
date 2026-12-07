@@ -6,6 +6,7 @@ import {
   calculateEntryPrice,
   calculateLongShortFundingRateAndLiveTwaps,
   calculateSpreadReserves,
+  getSquaredIndexCarryInfo,
   type DriftClient,
   type User,
 } from "@drift-labs/sdk";
@@ -29,6 +30,15 @@ export type MarketView = {
   /** Live estimate for the next update (longs' rate). */
   fundingNextPctHour: number;
   nextFundingSec: number;
+  /** The convexity carry in funding: SOL's variance measured on-chain at each funding update. */
+  carry: {
+    /** false until the program has its first estimate (two funding updates after the upgrade). */
+    ready: boolean;
+    volatilityPct: number;
+    /** What longs pay a year (σ²) and a day (σ²/365), % of notional, before the premium. */
+    annualPct: number;
+    dailyPct: number;
+  };
   oiLong: number;
   oiShort: number;
   oracleSlot: number;
@@ -38,6 +48,16 @@ export type MarketView = {
   maxFillBase: number;
   takerFee: number;
 };
+
+function carryView(market: Parameters<typeof getSquaredIndexCarryInfo>[0]): MarketView["carry"] {
+  const info = getSquaredIndexCarryInfo(market);
+  return {
+    ready: info.annualRate > 0,
+    volatilityPct: info.volatility * 100,
+    annualPct: info.annualRate * 100,
+    dailyPct: info.dailyRate * 100,
+  };
+}
 
 /** `nowSec` is chain time: funding windows and TWAPs run on the cluster clock, and a warped local
  * validator can be hours off the wall clock. */
@@ -79,6 +99,7 @@ export function marketView(client: DriftClient, marketIndex: number, nowSec: num
       market.amm.lastFundingRateTs.toNumber(),
       market.amm.fundingPeriod.toNumber(),
     ),
+    carry: carryView(market),
     oiLong: market.amm.baseAssetAmountLong.toNumber() / BASE,
     oiShort: Math.abs(market.amm.baseAssetAmountShort.toNumber()) / BASE,
     oracleSlot: oracle.slot.toNumber(),

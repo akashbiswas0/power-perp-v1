@@ -78,6 +78,32 @@ export function PositionPanel() {
             <Num value={pos.funding} type="fiat_value" context="detailed" sign="always" className={tone(pos.funding)} />
           </Field>
           <Field
+            label="Convexity carry, per day"
+            hint={
+              view.carry.ready ? (
+                <>
+                  at SOL vol <Num value={view.carry.volatilityPct} type="percent" decimals={1} />:{" "}
+                  {pos.side === "long" ? "longs pay" : "shorts receive, while the sides balance"}{" "}
+                  <Num value={view.carry.dailyPct} type="percent" decimals={3} /> a day
+                </>
+              ) : (
+                "starts once SOL's volatility is measured"
+              )
+            }
+          >
+            {view.carry.ready ? (
+              <Num
+                value={(pos.side === "long" ? -1 : 1) * pos.notional * (view.carry.dailyPct / 100)}
+                type="fiat_value"
+                context="detailed"
+                sign="always"
+                className={tone(pos.side === "long" ? -1 : 1)}
+              />
+            ) : (
+              <Num value={null} type="fiat_value" context="detailed" />
+            )}
+          </Field>
+          <Field
             label="Liquidation price"
             hint={
               pos.liqPrice ? (

@@ -46,8 +46,10 @@ export function MarketPanel() {
   }
 
   const age = slot !== null ? slot - view.oracleSlot : null;
+  // An oracle ahead of the polled slot is the static-price validator on localnet. On devnet it's a
+  // price posted after the last poll: fresh.
   const oracle =
-    age === null ? null : age < 0 ? (
+    age === null ? null : age < 0 && config.cluster === "localnet" ? (
       <span className="flex items-center gap-1">
         <FlaskConicalIcon className="size-3.5" aria-hidden="true" />
         Static test price
@@ -55,7 +57,7 @@ export function MarketPanel() {
     ) : age <= ORACLE_FRESH_SLOTS ? (
       <span className="flex items-center gap-1">
         <CircleCheckIcon className="size-3.5 text-emerald-400" aria-hidden="true" />
-        Fresh · {age} slots old
+        Fresh · {Math.max(0, age)} slots old
       </span>
     ) : (
       <span className="flex items-center gap-1">
@@ -67,7 +69,7 @@ export function MarketPanel() {
 
   return (
     <Card className="px-4">
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
         <Stat
           label="SOL / USD (Pyth)"
           value={<Num value={view.sol} type="token_price" context="detailed" />}
@@ -100,6 +102,28 @@ export function MarketPanel() {
               est. <Num value={view.fundingNextPctHour} type="percent" decimals={4} sign="always" />,{" "}
               {payer(view.fundingNextPctHour)}
             </>
+          }
+        />
+        <Stat
+          label="Convexity carry"
+          value={
+            view.carry.ready ? (
+              <>
+                <Num value={view.carry.annualPct} type="percent" decimals={1} /> a year
+              </>
+            ) : (
+              "Measuring"
+            )
+          }
+          detail={
+            view.carry.ready ? (
+              <>
+                SOL vol <Num value={view.carry.volatilityPct} type="percent" decimals={1} /> measured on-chain; longs pay{" "}
+                <Num value={view.carry.dailyPct} type="percent" decimals={3} /> a day
+              </>
+            ) : (
+              "SOL's volatility, from the oracle at each funding update"
+            )
           }
         />
         <Stat
