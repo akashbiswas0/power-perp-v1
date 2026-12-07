@@ -38,6 +38,21 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const usd = (v: number) => formatNumber(v, { type: "token_price", context: "detailed" }).display;
 const bar = (c: Candle): CandlestickData<UTCTimestamp> => ({ time: c.t as UTCTimestamp, open: c.o, high: c.h, low: c.l, close: c.c });
 
+/**
+ * Fresh history, then the chart's bars after it: the live candles, the forming one included, for
+ * buckets Coinbase hasn't published yet (it serves 1m and 5m candles once they close). A live
+ * candle in the history's last bucket keeps the history's open, with the live close.
+ */
+function withLive(history: Candle[], shown: Candle[]): Candle[] {
+  const out = [...history];
+  for (const c of shown) {
+    const last = out[out.length - 1];
+    if (!last || c.t > last.t) out.push(c);
+    else if (c.t === last.t) out[out.length - 1] = { ...last, h: Math.max(last.h, c.h), l: Math.min(last.l, c.l), c: c.c };
+  }
+  return out;
+}
+
 /** Axis labels in local time; tick type: 0 year, 1 month, 2 day, 3 time, 4 time with seconds. */
 function tickLabel(t: number, type: number): string {
   const d = new Date(t * 1000);
@@ -154,17 +169,26 @@ export function PriceChart() {
         const series = seriesRef.current;
         const chart = chartRef.current;
         if (stopped || !series || !chart) return;
-        const data = body.candles;
-        if (initial || !formingRef.current) {
-          series.setData(data.map(bar));
-          chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, data.length - VISIBLE_BARS), to: data.length + 6 });
+        const timeScale = chart.timeScale();
+        const first = initial || !formingRef.current;
+        const shown = first
+          ? []
+          : series.data().flatMap((d) => ("open" in d ? [{ t: d.time as number, o: d.open, h: d.high, l: d.low, c: d.close }] : []));
+        // Every bar, not only update() of the newest: update() can't insert older bars, so bars
+        // missing before the live candle (a stale load, a tab hidden through a few) stayed a hole.
+        const data = withLive(body.candles, shown);
+        const range = first ? null : timeScale.getVisibleLogicalRange();
+        series.setData(data.map(bar));
+        if (range) {
+          // Keep the view. Logical indices count from the oldest bar, which drops off as new ones
+          // arrive, so shift by the change in bar count: the newest bars stay where they were.
+          const added = data.length - shown.length;
+          timeScale.setVisibleLogicalRange({ from: range.from + added, to: range.to + added });
         } else {
-          // only the forming candle and any new ones: updating older bars isn't allowed
-          for (const c of data) if (c.t >= formingRef.current.t) series.update(bar(c));
+          timeScale.setVisibleLogicalRange({ from: Math.max(0, data.length - VISIBLE_BARS), to: data.length + 6 });
         }
-        const last = data[data.length - 1] ?? null;
-        if (!formingRef.current || (last && last.t >= formingRef.current.t)) formingRef.current = last;
-        setCandles(data);
+        formingRef.current = data[data.length - 1] ?? null;
+        setCandles(body.candles);
         setForming(formingRef.current);
         setError(null);
       } catch (e) {

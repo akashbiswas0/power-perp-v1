@@ -23,15 +23,17 @@ const PAGE = 300; // Coinbase serves at most 300 candles per request for a start
 /** Coinbase rows are [time, low, high, open, close, volume], newest first. */
 type Row = [number, number, number, number, number, number];
 
-async function page(granularity: number, end: number | null, cache: number): Promise<Candle[]> {
+async function page(granularity: number, end: number | null): Promise<Candle[]> {
   const params = new URLSearchParams({ granularity: String(granularity) });
   if (end !== null) {
     params.set("start", new Date((end - granularity * PAGE) * 1000).toISOString());
     params.set("end", new Date(end * 1000).toISOString());
   }
+  // Fresh on every call: a revalidating data cache serves the stale copy first after an idle spell,
+  // which left a hole before the live candle. The CDN caches the response (Cache-Control below).
   const res = await fetch(`https://api.exchange.coinbase.com/products/SOL-USD/candles?${params}`, {
     headers: { "User-Agent": "sol2-perp" },
-    next: { revalidate: cache },
+    cache: "no-store",
   });
   if (!res.ok) throw new Error(`Coinbase candles: HTTP ${res.status}`);
   const rows = (await res.json()) as Row[];
@@ -67,10 +69,10 @@ export async function GET(request: Request) {
   }
   const spec = INTERVALS[key as Interval];
   try {
-    let rows = await page(spec.granularity, null, spec.cache);
+    let rows = await page(spec.granularity, null);
     for (let p = 1; p < spec.pages && rows.length > 0; p++) {
       const oldest = Math.min(...rows.map((r) => r.t));
-      rows = rows.concat(await page(spec.granularity, oldest, spec.cache));
+      rows = rows.concat(await page(spec.granularity, oldest));
     }
     const sorted = [...new Map(rows.map((r) => [r.t, r])).values()].sort((a, b) => a.t - b.t);
     const candles = (spec.granularity === spec.seconds ? sorted : aggregate(sorted, spec.seconds)).map(squared);
