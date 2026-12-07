@@ -210,6 +210,9 @@ export const mockPerpMarkets: Array<PerpMarketAccount> = [
 		lpStatus: 0,
 		lpPausedOperations: 0,
 		marketConfig: 0,
+		underlyingVarianceWeight: 0,
+		underlyingVariance: new BN(0),
+		lastVarianceSamplePrice: new BN(0),
 	},
 	{
 		status: MarketStatus.INITIALIZED,
@@ -263,6 +266,9 @@ export const mockPerpMarkets: Array<PerpMarketAccount> = [
 		lpStatus: 0,
 		lpPausedOperations: 0,
 		marketConfig: 0,
+		underlyingVarianceWeight: 0,
+		underlyingVariance: new BN(0),
+		lastVarianceSamplePrice: new BN(0),
 	},
 	{
 		status: MarketStatus.INITIALIZED,
@@ -316,6 +322,9 @@ export const mockPerpMarkets: Array<PerpMarketAccount> = [
 		lpStatus: 0,
 		lpPausedOperations: 0,
 		marketConfig: 0,
+		underlyingVarianceWeight: 0,
+		underlyingVariance: new BN(0),
+		lastVarianceSamplePrice: new BN(0),
 	},
 ];
 
