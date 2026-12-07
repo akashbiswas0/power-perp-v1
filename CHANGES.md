@@ -316,3 +316,15 @@ Design, derivations and test results: [docs/funding-design.md](docs/funding-desi
 | `app/src/app/api/candles/route.ts`, `app/src/components/price-chart.tsx` | Fresh Coinbase candles on every call; the chart's refresh redraws every bar and keeps the view | A hole could stay in the 1-minute chart |
 | `app/src/components/landing/sections.tsx`, `README.md`, `docs/funding-design.md` (new) | Describe the carry | |
 | `scripts/deploy-program.ts`, `scripts/risk-settings.ts` | Exit when done | web3.js keeps the WebSocket it opened for confirmations alive, so both runs on devnet finished their work and then never exited |
+
+## Trades and closes that the AMM couldn't fill
+
+On devnet the shared Pyth SOL/USD feed is now updated about once a second by many posters. The price update inside a trader's order transaction was usually older than one posted while they approved it in their wallet, so the feed skipped it, the oracle wasn't posted in the order's slot, and the AMM refused the order (`AMM cannot fill order`): human-signed trades and closes failed most of the time. The order transaction is unchanged, except that it no longer reverts when the AMM can't take it; the order stays open and the server fills it.
+
+| File | Change | Why |
+|---|---|---|
+| `app/src/lib/drift/provider.tsx` | Trades and closes drop the FullFill condition on devnet; if an order is still open afterwards, the app calls `/api/fill` | Instant approvals still fill in the trader's own transaction |
+| `app/src/app/api/fill/route.ts` (new), `app/README.md` | Fills the wallet's newest recent open order: a fresh price, the fill (the faucet key's trading account as filler, created on first use) and, for closes, settling PnL, in one transaction | Any price posted after the order makes it low risk for the AMM, so the fill doesn't race other posters. Only the newest order, so a retry can't double a position |
+| `tests/powerPerpFill.ts` (new) | Bankrun: an order placed without a fresh price rests; a keeper's fill a slot later fills it at the AMM's price; reduce-only close and PnL settle; an unfilled order expires after 60 s | |
+
+Verified on the rehearsal validator with the feed updated about every second: the two-tab browser test with a 6-second approval delay on every signature passed (3 of 4 orders were filled by the server), and with instant approvals all 4 filled in the trader's own transaction.

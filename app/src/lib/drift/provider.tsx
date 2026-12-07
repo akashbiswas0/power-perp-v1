@@ -13,6 +13,7 @@ import {
   Wallet,
   getMarketOrderParams,
   getUserAccountPublicKeySync,
+  isVariant,
   type IWallet,
   type User,
 } from "@drift-labs/sdk";
@@ -38,6 +39,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import type { FillResponse } from "@/app/api/fill/route";
 import type { PriceUpdateInstructionJson } from "@/app/api/price/route";
 import { browserEndpoints, retryingFetch } from "@/lib/rpc";
 import { describeTxError, explorerTxUrl, isStalePriceFailure } from "@/lib/tx";
@@ -448,6 +450,38 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     [fetchPriceUpdateIx],
   );
 
+  /**
+   * After a trade or close transaction: if the AMM didn't take the order, it stays open, and the
+   * server fills it (/api/fill: a fresh price, then the fill, in its own transaction). On devnet
+   * the shared Pyth feed is updated about every second, so the price inside the trader's own
+   * transaction is often older than one posted while they approved it; the feed skips it and the
+   * AMM won't fill in that slot. Any price posted after the order makes it fillable.
+   */
+  const fillIfOpen = useCallback(
+    async (c: DriftClient, placed: string): Promise<string> => {
+      await c.fetchAccounts();
+      const open = c
+        .getUser()
+        .getUserAccount()
+        .orders.some((o) => isVariant(o.status, "open") && o.marketIndex === config.marketIndex);
+      if (!open) return placed; // filled in the trader's own transaction
+      const res = await fetch("/api/fill", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ owner: walletKey }),
+      });
+      const body = (await res.json().catch(() => ({}))) as Partial<FillResponse>;
+      if (!res.ok || !body.signature || !body.filled) {
+        throw new UserFacingError(
+          "Order placed, but not filled",
+          `${body.error ?? `HTTP ${res.status}`} Unfilled orders expire within a minute.`,
+        );
+      }
+      return body.signature;
+    },
+    [walletKey, config.marketIndex],
+  );
+
   const faucet = useCallback(
     () =>
       run(
@@ -514,8 +548,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     (direction: "long" | "short", baseAssetAmount: BN, label: string) =>
       run("trade", { pending: `${label}…`, success: `${label}: filled` }, async () => {
         const c = requireClient();
-        // FullFill: revert instead of succeeding with no fill when the AMM can't take the order.
-        return sendWithFreshPrice(c, async () => [
+        const placed = await sendWithFreshPrice(c, async () => [
           await c.getPlaceAndTakePerpOrderIx(
             getMarketOrderParams({
               marketIndex: config.marketIndex,
@@ -524,11 +557,14 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
             }),
             undefined,
             undefined,
-            PlaceAndTakeOrderSuccessCondition.FullFill,
+            // With the server filling (devnet), an order the AMM can't take stays open for it;
+            // otherwise revert instead of leaving an order nobody fills.
+            config.pricePosting ? undefined : PlaceAndTakeOrderSuccessCondition.FullFill,
           ),
         ]);
+        return config.pricePosting ? fillIfOpen(c, placed) : placed;
       }),
-    [run, requireClient, sendWithFreshPrice, config.marketIndex],
+    [run, requireClient, sendWithFreshPrice, fillIfOpen, config.marketIndex, config.pricePosting],
   );
 
   const close = useCallback(
@@ -540,7 +576,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
         if (!position || position.baseAssetAmount.isZero()) {
           throw new UserFacingError("Nothing to close", "There's no open SOL² position.");
         }
-        return sendWithFreshPrice(c, async () => {
+        const placed = await sendWithFreshPrice(c, async () => {
         const closeIx = await c.getPlaceAndTakePerpOrderIx(
           getMarketOrderParams({
             marketIndex: config.marketIndex,
@@ -550,7 +586,8 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
           }),
           undefined,
           undefined,
-          PlaceAndTakeOrderSuccessCondition.FullFill,
+          // as for trades: with the server filling, an order the AMM can't take stays open for it
+          config.pricePosting ? undefined : PlaceAndTakeOrderSuccessCondition.FullFill,
         );
         // Settle realized PnL into USDC collateral in the same transaction. TrySettle is a no-op
         // (not an error) when there is nothing to settle or the PnL pool can't pay yet.
@@ -562,8 +599,10 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
         );
         return [closeIx, settleIx];
         });
+        // the server's fill transaction also settles the realized PnL for reduce-only orders
+        return config.pricePosting ? fillIfOpen(c, placed) : placed;
       }),
-    [run, requireClient, sendWithFreshPrice, config.marketIndex],
+    [run, requireClient, sendWithFreshPrice, fillIfOpen, config.marketIndex, config.pricePosting],
   );
 
   const user = client && hasAccount && client.hasUser() ? client.getUser() : null;
