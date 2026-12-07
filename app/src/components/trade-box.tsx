@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
+import { Slider, sliderOffset } from "@/components/ui/slider";
 import { parseUsd } from "@/lib/amount";
 import { useDrift } from "@/lib/drift/provider";
 import { marketView, previewTrade } from "@/lib/drift/views";
@@ -35,6 +35,9 @@ export function TradeBox() {
   const [leverage, setLeverage] = useState(1);
 
   const maxLeverage = 1e4 / config.marginRatioInitial;
+  // 1x, 2x, … up to the max (and the max itself if it isn't a whole number)
+  const leverageMarks = Array.from({ length: Math.floor(maxLeverage) }, (_, i) => i + 1);
+  if (maxLeverage % 1 !== 0) leverageMarks.push(maxLeverage);
   const view = client ? marketView(client, config.marketIndex, nowSec) : null;
   const freeCollateral = user ? user.getFreeCollateral().toNumber() / 1e6 : 0;
   const amount = parseUsd(amountText);
@@ -141,8 +144,32 @@ export function TradeBox() {
               thumbLabel="Leverage"
               valueText={(v) => `${v.toFixed(1)}x leverage`}
               onValueChange={(v) => setLeverage(Math.round((Array.isArray(v) ? v[0] : v) * 10) / 10)}
+              marks={leverageMarks}
               className="py-2"
             />
+            {/* the scale under the track: each mark sits under its dot; the ends align to the edges */}
+            <div className="relative -mt-1 h-4" role="group" aria-label="Leverage presets">
+              {leverageMarks.map((mark, i) => {
+                const last = i === leverageMarks.length - 1;
+                return (
+                  <button
+                    key={mark}
+                    type="button"
+                    onClick={() => setLeverage(mark)}
+                    aria-label={`${mark}x leverage`}
+                    aria-pressed={leverage === mark}
+                    className={cn(
+                      "absolute top-0 rounded-sm font-mono text-xs tabular-nums outline-none before:absolute before:-inset-x-1.5 before:-inset-y-2.5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                      leverage >= mark ? "text-foreground" : "text-muted-foreground",
+                      i > 0 && !last && "-translate-x-1/2",
+                    )}
+                    style={i === 0 ? { left: 0 } : last ? { right: 0 } : { left: sliderOffset(mark, 1, maxLeverage) }}
+                  >
+                    {formatNumber(mark, { type: "ratio" }).display}
+                  </button>
+                );
+              })}
+            </div>
             <p className="text-xs text-muted-foreground">
               Position size = amount × leverage. Max {maxLeverage}x (20% initial margin).
             </p>
