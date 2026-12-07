@@ -63,7 +63,7 @@ moves a little variance from one hourly sample to the next.
 
 ### Sampling the mark's average (keepers, no program change)
 
-The crank calls `update_perp_bid_ask_twap` every 45 s. It samples the mark's average, re-pegs the
+The crank calls `update_perp_bid_ask_twap` every 45 s, counted from the start of each round, so a slow round doesn't stretch the gap. It samples the mark's average, re-pegs the
 AMM and settles funding on the hour. The program accepts it only from a keeper with 1,000 USDC
 staked in the insurance fund. Samples must stay under 60 s apart; further apart, the program pulls
 the mark's average toward the oracle's.
@@ -74,8 +74,8 @@ the mark's average toward the oracle's.
 |---|---|---|
 | Contract tier | C | Speculative-tier markets can't claim from the insurance fund (`INSURANCE_SPECULATIVE_MAX = 0`). Tier C also caps funding at 5% a day |
 | Insurance fund | $5,000 | The keeper's 1,000 USDC stake plus a one-time seed |
-| Max insurance claim | the fund's balance | One market |
-| Open-interest cap per side | (fee pool + insurance fund) / 16.7% | 16.7% is the one-hour SOL² move exceeded once in 1,000 hours of 2021–26 data: the pools cover the AMM's worst likely hour. About $41,000 today; re-run the script as the pools grow |
+| Max insurance claim | the fund's balance + what the fund already paid out | One market. The program's limit is lifetime (it pays at most the limit minus past payouts), so past payouts are added back |
+| Open-interest cap per side | (fee pool + insurance fund) / 16.7% | 16.7% is the one-hour SOL² move exceeded once in 1,000 hours of 2021–26 data: the pools cover the AMM's worst likely hour. About $41,000 today; re-run the script as the pools grow. Never set at or below today's open interest: the program checks open interest < cap after every fill, closes included, so the script then holds it one step above |
 | Liquidator fee | 1% | Outside liquidators are paid for taking positions over |
 | Size-based margin (imf) | 0.02 | Full 5x up to about 4 contracts; 22% initial margin at 9, 24% at 16 |
 | Margins | 20% initial, 10% maintenance | Unchanged |
