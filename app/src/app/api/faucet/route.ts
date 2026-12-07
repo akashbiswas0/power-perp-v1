@@ -23,6 +23,7 @@ import {
 
 const USDC_DECIMALS = 6;
 const COOLDOWN_MS = 30_000;
+const IP_LIMIT = 10; // faucet sends per visitor per 10 minutes, on public deployments
 const lastRequest = new Map<string, number>();
 
 /**
@@ -40,17 +41,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Send { owner: <wallet address> }." }, { status: 400 });
   }
 
-  const ipKey = `faucet:${clientIp(request)}`;
-  if (publicDeployment()) {
-    const wait = rateLimit(ipKey, 3, 10 * 60_000);
-    if (wait > 0) {
-      return Response.json(
-        { error: `Faucet limit reached. Try again in ${Math.ceil(wait / 60_000)} min.` },
-        { status: 429 },
-      );
-    }
-  }
-
+  // The wallet's cooldown first: a request it turns away mustn't use up the visitor's quota.
   const key = owner.toBase58();
   const waitMs = (lastRequest.get(key) ?? 0) + COOLDOWN_MS - Date.now();
   if (waitMs > 0) {
@@ -58,6 +49,19 @@ export async function POST(request: Request) {
       { error: `Faucet used recently. Try again in ${Math.ceil(waitMs / 1000)} s.` },
       { status: 429 },
     );
+  }
+
+  // Per visitor (IP): several people on one network (a venue's Wi-Fi) share it. A request that
+  // sends nothing gives its hit back (undoRateLimit below).
+  const ipKey = `faucet:${clientIp(request)}`;
+  if (publicDeployment()) {
+    const wait = rateLimit(ipKey, IP_LIMIT, 10 * 60_000);
+    if (wait > 0) {
+      return Response.json(
+        { error: `Faucet limit reached. Try again in ${Math.ceil(wait / 60_000)} min.` },
+        { status: 429 },
+      );
+    }
   }
   lastRequest.set(key, Date.now());
   if (lastRequest.size > 1_000) {
