@@ -9,11 +9,16 @@
 //   1. create + initialize the buffer (keys/<buffer>.json, authority = admin)
 //   2. write every chunk that differs from the file (parallel, retried)
 //   3. read the buffer back and require it to match the file byte for byte
-//   4. simulate DeployWithMaxDataLen; only if that succeeds, send it
+//   4. simulate DeployWithMaxDataLen (or Upgrade, with --upgrade); only if that succeeds, send it,
+//      then read the program data back and require it to match the file
 // The buffer's rent is refunded by the loader during the deploy. If a step fails, the buffer
 // stays (authority admin) and `solana program close <buffer>` refunds it.
 //
 //   CLUSTER=devnet npx tsx deploy-program.ts [--buffer keys/deploy-buffer-v3b.json] [--dry-run]
+//   CLUSTER=devnet npx tsx deploy-program.ts --upgrade --buffer keys/<new buffer>.json [--dry-run]
+//     upgrade the deployed program in place: the admin must be its upgrade authority and the new
+//     file must fit the program data account (no resize). Rolling back is the same command with
+//     --file pointing at the previous build.
 //   (--file and --program override target/devnet/drift.so and keys/drift-program.json, for tests)
 import {
 	Connection,
@@ -99,9 +104,31 @@ async function main() {
 			elf
 		)}… | max-len ${maxLen.toLocaleString()}`
 	);
-	if (await connection.getAccountInfo(program.publicKey)) {
-		throw new Error(
-			'program account already exists: use an upgrade, not a first deploy'
+	const upgrade = process.argv.includes('--upgrade');
+	const [programData] = PublicKey.findProgramAddressSync(
+		[program.publicKey.toBuffer()],
+		LOADER
+	);
+	const exists = !!(await connection.getAccountInfo(program.publicKey));
+	if (exists && !upgrade) {
+		throw new Error('program account already exists: rerun with --upgrade');
+	}
+	if (upgrade) {
+		if (!exists) throw new Error('no deployed program to upgrade');
+		const pd = await connection.getAccountInfo(programData);
+		if (!pd) throw new Error(`program data ${programData.toBase58()} not found`);
+		const authority = pd.data[12] === 1 ? new PublicKey(pd.data.subarray(13, 45)) : null;
+		if (!authority?.equals(admin.publicKey)) {
+			throw new Error(`upgrade authority is ${authority?.toBase58() ?? 'none'}, not the admin`);
+		}
+		const capacity = pd.data.length - 45; // ProgramData header is 45 bytes
+		if (elf.length > capacity) {
+			throw new Error(
+				`the file (${elf.length.toLocaleString()} bytes) is larger than the program data (${capacity.toLocaleString()}): extend it first`
+			);
+		}
+		console.log(
+			`upgrade: program data ${programData.toBase58()} holds ${capacity.toLocaleString()} bytes; the file uses ${elf.length.toLocaleString()}`
 		);
 	}
 
@@ -235,11 +262,8 @@ async function main() {
 		)}… matches the file`
 	);
 
-	// 4. simulate, then deploy
-	const [programData] = PublicKey.findProgramAddressSync(
-		[program.publicKey.toBuffer()],
-		LOADER
-	);
+	// 4. simulate, then deploy (or upgrade)
+	if (upgrade) return upgradeProgram(connection, admin, program.publicKey, programData, buffer.publicKey, elf);
 	const deployTx = new Transaction().add(
 		SystemProgram.createAccount({
 			fromPubkey: admin.publicKey,
@@ -302,3 +326,50 @@ main().catch((e) => {
 	console.error(e instanceof Error ? e.message : e);
 	process.exit(1);
 });
+
+/** Upgrade in place from a verified buffer: simulate, send, then compare the program data with the file. */
+async function upgradeProgram(
+	connection: Connection,
+	admin: Keypair,
+	program: PublicKey,
+	programData: PublicKey,
+	buffer: PublicKey,
+	elf: Buffer
+) {
+	const tx = new Transaction().add(
+		new TransactionInstruction({
+			programId: LOADER,
+			data: u32(3), // Upgrade
+			keys: [
+				{ pubkey: programData, isSigner: false, isWritable: true },
+				{ pubkey: program, isSigner: false, isWritable: true },
+				{ pubkey: buffer, isSigner: false, isWritable: true },
+				{ pubkey: admin.publicKey, isSigner: false, isWritable: true }, // spill: the buffer's rent comes back here
+				{ pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
+				{ pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
+				{ pubkey: admin.publicKey, isSigner: true, isWritable: false }, // upgrade authority
+			],
+		})
+	);
+	tx.feePayer = admin.publicKey;
+	tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
+	tx.sign(admin);
+	const sim = await connection.simulateTransaction(tx);
+	const logs = (sim.value.logs ?? []).filter((l) => !/^Program 1111/.test(l));
+	console.log(
+		`simulated upgrade: ${sim.value.err ? `FAILED ${JSON.stringify(sim.value.err)}` : 'ok'}\n  ${logs.join('\n  ')}`
+	);
+	if (sim.value.err) throw new Error('upgrade simulation failed; the buffer is kept (close it to refund)');
+	if (process.argv.includes('--dry-run')) return console.log('dry run: not upgrading');
+
+	const sig = await sendAndConfirmTransaction(connection, tx, [admin], { commitment: 'confirmed' });
+	console.log(`upgraded: ${sig}`);
+	const pd = await connection.getAccountInfo(programData);
+	const onChain = pd?.data.subarray(45, 45 + elf.length);
+	const rest = pd?.data.subarray(45 + elf.length);
+	if (!onChain?.equals(elf) || !rest?.every((b) => b === 0))
+		throw new Error('program data differs from the file after the upgrade');
+	console.log(
+		`program data ${programData.toBase58()}: bytes match the file (sha256 ${sha(onChain)}…), the rest is zero`
+	);
+}
