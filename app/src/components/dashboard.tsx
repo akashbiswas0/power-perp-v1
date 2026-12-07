@@ -6,12 +6,13 @@ import { AccountTables } from "@/components/account-tables";
 import { Header } from "@/components/header";
 import { MarketPanel } from "@/components/market-panel";
 import { PanelBoundary } from "@/components/panel-boundary";
-import { PayoffChart } from "@/components/payoff-chart";
+import { PayoffExplainer } from "@/components/payoff-explainer";
 import { PriceChart } from "@/components/price-chart";
 import { Providers } from "@/components/providers";
 import { TradeBox } from "@/components/trade-box";
 import { Button } from "@/components/ui/button";
 import { useDrift } from "@/lib/drift/provider";
+import { TradeFormProvider } from "@/lib/trade-form";
 import type { AppConfig } from "@/lib/types";
 
 function ConnectionBanner() {
@@ -48,27 +49,29 @@ export function Dashboard({ config }: { config: AppConfig }) {
           </PanelBoundary>
           {/* DOM order = small-screen order (trade, account, chart, positions, payoff), so tab
               order matches what's on screen; on large screens the trade column moves right. */}
-          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-            <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1">
-              <PanelBoundary name="trade">
-                <TradeBox />
-              </PanelBoundary>
-              <PanelBoundary name="account">
-                <AccountPanel />
-              </PanelBoundary>
+          <TradeFormProvider>
+            <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+              <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1">
+                <PanelBoundary name="trade">
+                  <TradeBox />
+                </PanelBoundary>
+                <PanelBoundary name="account">
+                  <AccountPanel />
+                </PanelBoundary>
+              </div>
+              <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
+                <PanelBoundary name="chart">
+                  <PriceChart />
+                </PanelBoundary>
+                <PanelBoundary name="positions">
+                  <AccountTables />
+                </PanelBoundary>
+                <PanelBoundary name="payoff">
+                  <PayoffExplainer />
+                </PanelBoundary>
+              </div>
             </div>
-            <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
-              <PanelBoundary name="chart">
-                <PriceChart />
-              </PanelBoundary>
-              <PanelBoundary name="positions">
-                <AccountTables />
-              </PanelBoundary>
-              <PanelBoundary name="payoff">
-                <PayoffChart />
-              </PanelBoundary>
-            </div>
-          </div>
+          </TradeFormProvider>
         </main>
         <footer className="mx-auto w-full max-w-7xl px-4 pb-6 text-xs text-muted-foreground md:px-6">
           Test market on a Drift v2 fork ({config.cluster}). Mock USDC, no real funds. Oracle: Pyth SOL/USD, squared on-chain.

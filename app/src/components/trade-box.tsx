@@ -2,7 +2,7 @@
 
 import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { Loader2Icon } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Num } from "@/components/num";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { parseUsd } from "@/lib/amount";
 import { useDrift } from "@/lib/drift/provider";
 import { marketView, previewTrade } from "@/lib/drift/views";
 import { formatNumber } from "@/lib/format";
+import { useTradeForm } from "@/lib/trade-form";
 import { cn } from "@/lib/utils";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -28,11 +29,10 @@ export function TradeBox() {
   const { client, user, config, wallet, hasAccount, pending, trade, nowSec, status } = useDrift();
   const loading = Boolean(wallet) && (status !== "ready" || hasAccount === null);
   const { setVisible } = useWalletModal();
-  const [side, setSide] = useState<"long" | "short">("long");
   // The trader picks how much collateral to put behind the trade and a leverage; the position is
-  // amount × leverage. Moving the slider never rewrites the amount.
-  const [amountText, setAmountText] = useState("");
-  const [leverage, setLeverage] = useState(1);
+  // amount × leverage. Moving the slider never rewrites the amount. (Shared: the payoff explainer
+  // shows the order being entered.)
+  const { side, setSide, amountText, setAmountText, leverage, setLeverage } = useTradeForm();
 
   const maxLeverage = 1e4 / config.marginRatioInitial;
   // 1x, 2x, … up to the max (and the max itself if it isn't a whole number)
