@@ -67,6 +67,7 @@ export * from './math/builder';
 export * from './math/spotMarket';
 export * from './math/conversion';
 export * from './math/exchangeStatus';
+export * from './math/carry';
 export * from './math/funding';
 export * from './math/market';
 export * from './math/position';

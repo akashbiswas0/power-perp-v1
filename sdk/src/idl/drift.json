@@ -10523,9 +10523,36 @@
             "type": {
               "array": [
                 "u8",
-                22
+                2
               ]
             }
+          },
+          {
+            "name": "underlyingVarianceWeight",
+            "docs": [
+              "Squared-index markets only (power-perp fork): the sum of the variance estimator's weights,",
+              "0 before its first sample and approaching 1 as samples accumulate. See math/carry.rs",
+              "precision: VARIANCE_WEIGHT_PRECISION"
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "underlyingVariance",
+            "docs": [
+              "Squared-index markets only: the underlying's annualized variance, measured from the oracle at",
+              "each funding update. Funding charges longs this much a year for convexity",
+              "precision: VARIANCE_PRECISION"
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "lastVarianceSamplePrice",
+            "docs": [
+              "Squared-index markets only: the oracle price at the last variance sample (the last funding",
+              "update), 0 before the first sample",
+              "precision: PRICE_PRECISION"
+            ],
+            "type": "u64"
           }
         ]
       }

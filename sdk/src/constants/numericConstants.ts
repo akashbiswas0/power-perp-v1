@@ -85,6 +85,12 @@ export const MARGIN_PRECISION = TEN_THOUSAND;
 export const BID_ASK_SPREAD_PRECISION = new BN(1000000); // 10^6
 export const LIQUIDATION_PCT_PRECISION = TEN_THOUSAND;
 export const FUNDING_RATE_OFFSET_DENOMINATOR = new BN(5000);
+
+// Squared-index carry (power-perp fork): see math/carry.ts and the program's math/carry.rs
+export const VARIANCE_PRECISION = new BN(1_000_000_000); // annualized variance: 0.49 = 70% volatility
+export const VARIANCE_WEIGHT_PRECISION = new BN(1_000_000_000); // sum of the estimator's weights, [0, 1]
+export const VARIANCE_HALF_LIFE = new BN(7 * 24 * 60 * 60); // 7 days, in seconds
+export const VARIANCE_SAMPLE_CAP_SIGMAS = new BN(20); // one sample counts at most 20 sigma sqrt(dt)
 export const PRICE_TIMES_AMM_TO_QUOTE_PRECISION_RATIO = PRICE_PRECISION.mul(
 	AMM_TO_QUOTE_PRECISION_RATIO
 );

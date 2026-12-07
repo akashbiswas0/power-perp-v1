@@ -5,12 +5,16 @@ import {
 	QUOTE_PRECISION,
 	ZERO,
 	ONE,
-	FUNDING_RATE_OFFSET_DENOMINATOR,
 } from '../constants/numericConstants';
 import { BigNum } from '../factory/bigNum';
 import { PerpMarketAccount, isVariant } from '../types';
 import { MMOraclePriceData, OraclePriceData } from '../oracles/types';
 import { calculateBidAskPrice } from './amm';
+import {
+	calculateNextUnderlyingVariance,
+	getFundingOffset,
+	isSquaredIndexMarket,
+} from './carry';
 import { calculateLiveOracleTwap } from './oracles';
 import { clampBN } from './utils';
 import {
@@ -164,8 +168,14 @@ export function calculateAllEstimatedFundingRate(
 	// }
 
 	const twapSpread = markTwap.sub(oracleTwap);
+	// the offset longs pay on top of the premium: the fixed 7.3% a year, or for squared-index markets
+	// the convexity carry with the variance the next funding update will measure (math/carry.ts)
+	const nextVariance =
+		oraclePriceData && isSquaredIndexMarket(market)
+			? calculateNextUnderlyingVariance(market, oraclePriceData.price, now)
+			: market.underlyingVariance;
 	const twapSpreadWithOffset = twapSpread.add(
-		oracleTwap.abs().div(FUNDING_RATE_OFFSET_DENOMINATOR)
+		getFundingOffset(market, oracleTwap, nextVariance)
 	);
 	const maxSpread = getMaxPriceDivergenceForFundingRate(market, oracleTwap);
 

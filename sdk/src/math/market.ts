@@ -30,8 +30,8 @@ import {
 	QUOTE_SPOT_MARKET_INDEX,
 	PRICE_PRECISION,
 	PERCENTAGE_PRECISION,
-	FUNDING_RATE_PRECISION,
 } from '../constants/numericConstants';
+import { getFundingOffsetRate } from './carry';
 import { getTokenAmount } from './spotBalance';
 import { DLOB } from '../dlob/DLOB';
 import { assert } from '../assert/assert';
@@ -448,9 +448,8 @@ function getLastFundingBasis(
 			.mul(PRICE_PRECISION)
 			.div(market.amm.lastFundingOracleTwap)
 			.muln(24);
-		const lastFundingRatePreAdj = lastFundingRate.sub(
-			FUNDING_RATE_PRECISION.div(new BN(5000)) // FUNDING_RATE_OFFSET_PERCENTAGE
-		);
+		// the premium part only: take out the offset (the carry, for squared-index markets)
+		const lastFundingRatePreAdj = lastFundingRate.sub(getFundingOffsetRate(market));
 		const timeLeftUntilFundingUpdate = BN.min(
 			BN.max(now.sub(market.amm.lastFundingRateTs), ZERO),
 			market.amm.fundingPeriod

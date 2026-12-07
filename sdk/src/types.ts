@@ -920,6 +920,13 @@ export type PerpMarketAccount = {
 	lpStatus: number;
 	lpPausedOperations: number;
 	marketConfig: number;
+
+	/** Squared-index markets (power-perp fork): the sum of the variance estimator's weights, 0 to 1e9 */
+	underlyingVarianceWeight: number;
+	/** Squared-index markets: the underlying's measured annualized variance, precision 1e9 */
+	underlyingVariance: BN;
+	/** Squared-index markets: the oracle price at the last variance sample, precision 1e6 */
+	lastVarianceSamplePrice: BN;
 };
 
 export type HistoricalOracleData = {
