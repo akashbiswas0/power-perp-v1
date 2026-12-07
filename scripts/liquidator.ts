@@ -13,6 +13,13 @@
 // same transaction; the next piece is sized from what is left. Up to LIQ_MAX_CLOSE_PIECES per
 // round; the next rounds close the rest.
 //
+// Last, it clears expired orders. An order that expired unfilled keeps its initial margin held (a
+// withdrawal sees less) until something cancels it: the owner's next order does, and so does a fill
+// call on it, which the program turns into a cancel (it checks expiry first), moving the flat filler
+// fee ($0.01) from the owner to the caller, as upstream keepers clear them. Only orders whose max_ts
+// is EXPIRY_BUFFER_S behind the chain's clock, so the call can't fill an order late; limit orders are
+// left to the owner's next order, as upstream leaves them.
+//
 // The liquidator needs its own account with collateral. On first run it creates one and
 // deposits LIQ_DEPOSIT_USDC of mock USDC, minted with the admin key only if it lacks the USDC.
 //
@@ -27,6 +34,7 @@ import {
 	BN,
 	BulkAccountLoader,
 	DriftClient,
+	type Order,
 	OracleSource,
 	PlaceAndTakeOrderSuccessCondition,
 	PositionDirection,
@@ -34,15 +42,17 @@ import {
 	QUOTE_PRECISION,
 	QUOTE_SPOT_MARKET_INDEX,
 	User,
+	type UserAccount,
 	Wallet,
 	ZERO,
 	getMarketOrderParams,
 	getUserAccountPublicKeySync,
+	isOrderExpired,
 	isVariant,
 	standardizeBaseAssetAmount,
 } from '@drift-labs/sdk';
 import { HermesClient } from '@pythnetwork/hermes-client';
-import { Connection, Keypair } from '@solana/web3.js';
+import { Connection, Keypair, SYSVAR_CLOCK_PUBKEY } from '@solana/web3.js';
 import { getOrCreateAssociatedTokenAccount, mintTo } from '@solana/spl-token';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -61,6 +71,11 @@ const DEPOSIT_USDC = Number(process.env.LIQ_DEPOSIT_USDC ?? 20_000);
 const MAX_CLOSE_PIECES = Number(process.env.LIQ_MAX_CLOSE_PIECES ?? 5);
 // take any amount of negative PnL in one call (the program limits it to what the account owes)
 const MAX_PNL_TRANSFER = new BN(1_000_000_000).mul(QUOTE_PRECISION);
+// expired orders: cleared once max_ts is this many seconds behind the chain's clock, at most
+// MAX_EXPIRE_PER_ROUND a round; one whose clearing failed is tried again after EXPIRE_RETRY_S
+const EXPIRY_BUFFER_S = 5;
+const MAX_EXPIRE_PER_ROUND = 20;
+const EXPIRE_RETRY_S = 60;
 
 async function main() {
 	const once = process.argv.includes('--once');
@@ -122,6 +137,7 @@ async function main() {
 		);
 	}
 	await drift.addUser(0);
+	const expireTries = new Map<string, number>();
 
 	do {
 		const stamp = new Date().toISOString().slice(11, 19);
@@ -129,9 +145,11 @@ async function main() {
 			await drift.fetchAccounts();
 			const accounts = await drift.program.account.user.all();
 			const pending: { publicKey: PublicKey; user: User }[] = [];
+			const others: { publicKey: PublicKey; account: UserAccount }[] = [];
 			let checked = 0;
-			for (const { publicKey } of accounts) {
+			for (const { publicKey, account } of accounts) {
 				if (publicKey.equals(liquidatorUserPk)) continue;
+				others.push({ publicKey, account: account as UserAccount });
 				const user = new User({
 					driftClient: drift,
 					userAccountPublicKey: publicKey,
@@ -163,6 +181,14 @@ async function main() {
 
 			// close what was taken over, so the liquidator doesn't carry the risk
 			await closeOwnPosition(drift, connection, liquidatorKeypair, hermes, stamp);
+			// liquidation already canceled the orders of the accounts it worked on
+			await clearExpiredOrders(
+				drift,
+				connection,
+				others.filter(({ publicKey }) => !pending.some((p) => p.publicKey.equals(publicKey))),
+				expireTries,
+				stamp
+			);
 			console.log(`${stamp} checked ${checked} user account(s)`);
 		} catch (e) {
 			console.error(`${stamp} liquidator error: ${(e as Error).message}`);
@@ -264,6 +290,70 @@ async function closeOwnPosition(
 		console.log(
 			`${stamp} the liquidator still holds base ${left.toString()} after ${MAX_CLOSE_PIECES} pieces: the next round closes more`
 		);
+	}
+}
+
+/**
+ * The account's orders to clear: open perp orders, other than limit orders, whose max_ts is more
+ * than bufferS seconds behind the chain's clock `now`.
+ */
+export function expiredOrders(
+	account: UserAccount,
+	now: number,
+	bufferS = EXPIRY_BUFFER_S
+): Order[] {
+	return account.orders.filter(
+		(order) =>
+			isVariant(order.marketType, 'perp') &&
+			!isVariant(order.orderType, 'limit') &&
+			isOrderExpired(order, now - bufferS)
+	);
+}
+
+/**
+ * unix_timestamp from the Clock sysvar's data (slot, epoch_start_timestamp, epoch,
+ * leader_schedule_epoch, unix_timestamp): the time the program compares with max_ts.
+ */
+export function clockUnixTimestamp(data: Buffer): number {
+	return Number(data.readBigInt64LE(32));
+}
+
+/**
+ * Clears expired orders (see the top of the file) with a fill call on each, which the program turns
+ * into a cancel. Then reads the account again to report whether the order is gone.
+ */
+async function clearExpiredOrders(
+	drift: DriftClient,
+	connection: Connection,
+	accounts: { publicKey: PublicKey; account: UserAccount }[],
+	tries: Map<string, number>,
+	stamp: string
+): Promise<void> {
+	const clock = await connection.getAccountInfo(SYSVAR_CLOCK_PUBKEY);
+	if (!clock) throw new Error('the Clock sysvar is missing');
+	const now = clockUnixTimestamp(clock.data);
+	const retryBefore = Date.now() - EXPIRE_RETRY_S * 1000;
+	for (const [key, at] of tries) if (at < retryBefore) tries.delete(key);
+	let sent = 0;
+	for (const { publicKey, account } of accounts) {
+		for (const order of expiredOrders(account, now)) {
+			const key = `${publicKey.toBase58()}:${order.orderId}`;
+			if (tries.has(key)) continue;
+			if (sent === MAX_EXPIRE_PER_ROUND) return;
+			tries.set(key, Date.now());
+			sent++;
+			const what = `expired order #${order.orderId} of ${publicKey.toBase58()} (${now - order.maxTs.toNumber()} s past its max_ts)`;
+			try {
+				const sig = await drift.fillPerpOrder(publicKey, account, order);
+				const after = (await drift.program.account.user.fetch(publicKey)) as UserAccount;
+				const open = after.orders.some(
+					(o) => o.orderId === order.orderId && isVariant(o.status, 'open')
+				);
+				console.log(`${stamp} ${what}: ${open ? 'still open after' : 'cleared by'} ${sig}`);
+			} catch (e) {
+				console.error(`${stamp} clearing ${what} failed: ${(e as Error).message}`);
+			}
+		}
 	}
 }
 
