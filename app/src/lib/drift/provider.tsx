@@ -7,7 +7,9 @@ import {
   OracleSource,
   PlaceAndTakeOrderSuccessCondition,
   PositionDirection,
+  RetryTxSender,
   SettlePnlMode,
+  TxHandler,
   Wallet,
   getMarketOrderParams,
   getUserAccountPublicKeySync,
@@ -22,6 +24,7 @@ import {
   LAMPORTS_PER_SOL,
   PublicKey,
   TransactionInstruction,
+  type ConfirmOptions,
 } from "@solana/web3.js";
 import { Buffer } from "buffer";
 import {
@@ -36,7 +39,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import type { PriceUpdateInstructionJson } from "@/app/api/price/route";
-import { browserEndpoints } from "@/lib/rpc";
+import { browserEndpoints, retryingFetch } from "@/lib/rpc";
 import { describeTxError, explorerTxUrl, isStalePriceFailure } from "@/lib/tx";
 import type { AppConfig } from "@/lib/types";
 
@@ -126,11 +129,14 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
   const loaderRef = useRef<BulkAccountLoader | null>(null);
   const currentRef = useRef<DriftClient | null>(null);
+  /** The running action's toast, told while its transaction calls wait out a rate limit. */
+  const busyRef = useRef<((busy: boolean) => void) | null>(null);
 
   const connection = useMemo(() => {
     const { http, ws } = browserEndpoints(config);
     return new Connection(http, { commitment: "confirmed", wsEndpoint: ws });
   }, [config]);
+  const txEndpoint = useMemo(() => browserEndpoints(config).tx, [config]);
   const programId = useMemo(() => new PublicKey(config.programId), [config.programId]);
   const usdcMint = useMemo(() => new PublicKey(config.usdcMint), [config.usdcMint]);
 
@@ -152,13 +158,38 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
       config.cluster === "devnet" ? 2_000 : 1_000,
     );
     loaderRef.current = loader;
+    // Hidden tabs don't poll (two open tabs were enough for the public RPC's rate limit). Shown
+    // again, the tab loads at once and polls again, unless its client was unsubscribed meanwhile.
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        loader.stopPolling();
+      } else if (loader.accountsToLoad.size > 0) {
+        loader.startPolling();
+        void loader.load();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    // Transactions (blockhash, send, confirm) get their own connection: the server's RPC proxy on
+    // public hosts, while reads and the polling stay on the public RPC. Rate-limited calls are
+    // retried sooner than web3.js would, and the action's toast says so.
+    const txConnection = new Connection(txEndpoint, {
+      commitment: "confirmed",
+      wsEndpoint: config.wsUrl,
+      disableRetryOnRateLimit: true,
+      fetch: retryingFetch((busy) => busyRef.current?.(busy)),
+    });
+    const opts: ConfirmOptions = { commitment: "confirmed", preflightCommitment: "confirmed" };
+    // The SDK's default handler and sender, on that connection.
+    const txHandler = new TxHandler({ connection: txConnection, wallet: signer, confirmationOptions: opts });
     const next = new DriftClient({
       connection,
       wallet: signer,
       programID: programId,
       // no lookup tables: the SDK's default is upstream Drift's devnet table, which isn't ours
       marketLookupTables: [],
-      opts: { commitment: "confirmed", preflightCommitment: "confirmed" },
+      opts,
+      txHandler,
+      txSender: new RetryTxSender({ connection: txConnection, wallet: signer, opts, txHandler }),
       activeSubAccountId: 0,
       subAccountIds: [],
       perpMarketIndexes: [config.marketIndex],
@@ -187,7 +218,12 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
           exists = (await connection.getAccountInfo(userPk)) !== null;
           if (exists) await next.addUser(0, owner);
         }
-        if (disposed) return;
+        if (disposed) {
+          // Replaced while subscribing (e.g. the wallet connected): the cleanup's unsubscribe ran
+          // before subscribe() added its accounts, which would otherwise poll on forever.
+          void next.unsubscribe();
+          return;
+        }
         // Swap in the new client and only then unsubscribe the old one: components keep reading
         // the old, still-subscribed client until this point (the SDK throws on unsubscribed ones).
         adopted = true;
@@ -195,6 +231,8 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
         currentRef.current = next;
         setCurrent({ client: next, key: clientKey, hasAccount: owner ? exists : null });
         if (previous && previous !== next) void previous.unsubscribe();
+        // loaded in a background tab: poll once it's shown
+        if (document.visibilityState === "hidden") loader.stopPolling();
       } catch (e) {
         void next.unsubscribe();
         if (disposed) return;
@@ -204,9 +242,10 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
 
     return () => {
       disposed = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       if (!adopted) void next.unsubscribe(); // never became current
     };
-  }, [connection, programId, config.cluster, config.marketIndex, config.oracle, config.rpcUrl, walletKey, attempt]);
+  }, [connection, txEndpoint, programId, config.cluster, config.marketIndex, config.oracle, config.rpcUrl, config.wsUrl, walletKey, attempt]);
 
   // Unsubscribe whichever client is current when the provider unmounts.
   useEffect(() => () => void currentRef.current?.unsubscribe(), []);
@@ -264,12 +303,18 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     setBalanceState({ wallet: walletKey, sol: lamports === null ? null : lamports / LAMPORTS_PER_SOL, usdc });
   }, [connection, usdcMint, walletKey]);
 
+  // Every 5 s while the tab is visible, like the account polling, and at once when it's shown again.
   useEffect(() => {
-    const first = setTimeout(() => void refreshBalances(), 0);
-    const id = setInterval(() => void refreshBalances(), 5_000);
+    const refresh = () => {
+      if (document.visibilityState === "visible") void refreshBalances();
+    };
+    const first = setTimeout(refresh, 0);
+    const id = setInterval(refresh, 5_000);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       clearTimeout(first);
       clearInterval(id);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, [refreshBalances]);
 
@@ -299,6 +344,8 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
       pendingRef.current = kind;
       setPending(kind);
       const id = toast.loading(text.pending);
+      busyRef.current = (busy) =>
+        toast.loading(text.pending, { id, description: busy ? "Network busy, retrying…" : undefined });
       try {
         const signature = await action();
         // Report success only once balances and accounts show the result: acting on stale
@@ -331,6 +378,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
         void refreshState();
         return false;
       } finally {
+        busyRef.current = null;
         pendingRef.current = null;
         setPending(null);
       }

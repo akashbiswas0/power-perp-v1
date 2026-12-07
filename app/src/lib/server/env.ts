@@ -77,18 +77,28 @@ export function getServerRpcUrl(cluster: Cluster, deployment: Deployment): strin
 }
 
 /**
- * On devnet with SERVER_RPC_URL (and no explicit RPC_URL), browsers use the server's /api/rpc
- * proxy (provider rate limits, key kept on the server) and the public WebSocket for
- * subscriptions. Otherwise they talk to RPC_URL / the deployment's public endpoint directly.
+ * How browsers use the server's /api/rpc proxy (provider rate limits, key kept on the server), on
+ * devnet with SERVER_RPC_URL:
+ * - "all" (no RPC_URL, the local setup): every call goes through the proxy.
+ * - "tx" (RPC_URL set, public hosts): reads, including the 2 s polling, go to RPC_URL directly, so
+ *   they don't spend the provider's quota; only transactions (blockhash, send, confirm) go through
+ *   the proxy, so a trade doesn't fail on the public endpoint's rate limit.
+ * null: browsers talk to RPC_URL / the deployment's public endpoint directly.
  */
-export function rpcProxyEnabled(cluster: Cluster = getCluster()): boolean {
-  return cluster === "devnet" && Boolean(process.env.SERVER_RPC_URL) && !process.env.RPC_URL;
+export function rpcProxyMode(cluster: Cluster = getCluster()): "all" | "tx" | null {
+  if (cluster !== "devnet" || !process.env.SERVER_RPC_URL) return null;
+  return process.env.RPC_URL ? "tx" : "all";
 }
 
-function browserRpc(cluster: Cluster, deployment: Deployment): { rpcUrl: string; wsUrl?: string } {
-  if (rpcProxyEnabled(cluster)) {
-    return { rpcUrl: "/api/rpc", wsUrl: "wss://api.devnet.solana.com/" };
-  }
+// The proxy is HTTP only: subscriptions (transaction confirmations) use the public WebSocket, or
+// WS_URL (e.g. a local validator holding a copy of devnet, for rehearsals).
+const DEVNET_WS = "wss://api.devnet.solana.com/";
+
+function browserRpc(cluster: Cluster, deployment: Deployment): Pick<AppConfig, "rpcUrl" | "txRpcUrl" | "wsUrl"> {
+  const proxy = rpcProxyMode(cluster);
+  const wsUrl = process.env.WS_URL || DEVNET_WS;
+  if (proxy === "all") return { rpcUrl: "/api/rpc", wsUrl };
+  if (proxy === "tx") return { rpcUrl: getRpcUrl(cluster, deployment), txRpcUrl: "/api/rpc", wsUrl };
   return { rpcUrl: getRpcUrl(cluster, deployment) };
 }
 

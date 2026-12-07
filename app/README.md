@@ -40,8 +40,9 @@ Production environment variables:
 |---|---|
 | `CLUSTER` | `devnet` |
 | `DEPLOYMENT_JSON` | The contents of `deployments/devnet.json` (public addresses) |
-| `RPC_URL` | `https://api.devnet.solana.com`. Browsers use it directly, which also turns the `/api/rpc` proxy off. |
+| `RPC_URL` | `https://api.devnet.solana.com`. Browsers read from it directly; only their transactions go through `/api/rpc`. |
 | `SERVER_RPC_URL` | The provider RPC for the server routes (sensitive) |
+| `WS_URL` | Optional: the WebSocket for transaction confirmations, default `wss://api.devnet.solana.com/` |
 | `PYTH_API_KEY` | The Hermes key (sensitive) |
 | `FAUCET_SECRET_KEY` | The faucet keypair's JSON array (sensitive) |
 | `PUBLIC_DEPLOYMENT` | `1`. It turns on rate limits for `/api/faucet` and `/api/price`, a faucet balance cap, and price posts only for wallets with an account. |
@@ -58,7 +59,7 @@ Production environment variables:
   - `POST /api/faucet` sends 10,000 mock USDC from the faucet treasury that `scripts/devnet-setup.ts` funds, plus 2 SOL on localnet. One request per wallet every 30 s.
   - `POST /api/price { payer }` posts and verifies the latest Hermes SOL/USD VAA (paid by the faucet key) and returns a Pyth `updatePriceFeed` instruction with the trader as its only signer. The browser puts it in front of the order in **one transaction**. Drift's AMM fills at once only if the oracle was posted in the order's slot (`Order::is_low_risk_for_amm`). If a newer price lands first, the order reverts and the UI retries once. It needs `PYTH_API_KEY`.
   - `GET /api/history` returns index and mark samples taken every 10 s and kept for 24 h in `.data/`.
-  - `POST /api/rpc` is a JSON-RPC proxy to `SERVER_RPC_URL` with a method allowlist. On devnet with `SERVER_RPC_URL` set, browsers use it instead of the throttled public endpoint, and the provider key never reaches the browser.
+  - `POST /api/rpc` is a JSON-RPC proxy to `SERVER_RPC_URL` with a method allowlist. On devnet with `SERVER_RPC_URL` set, browsers use it instead of the throttled public endpoint, and the provider key never reaches the browser. With `RPC_URL` also set (the hosted site), browsers read from `RPC_URL`, including the 2 s polling, and send only transactions here (blockhash, send, confirm). The proxy then takes only those methods, only from the site's own pages, and at most 60 calls a minute per IP.
 
 ## Check it
 

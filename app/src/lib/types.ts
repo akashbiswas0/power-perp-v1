@@ -5,7 +5,10 @@ export type AppConfig = {
   cluster: Cluster;
   /** JSON-RPC endpoint for the browser; may be relative ("/api/rpc", the server's proxy). */
   rpcUrl: string;
-  /** WebSocket endpoint for subscriptions, when it isn't derivable from rpcUrl. */
+  /** JSON-RPC endpoint for transactions (blockhash, send, confirm) when it isn't rpcUrl: "/api/rpc"
+   * on hosts whose browsers read from the public RPC. */
+  txRpcUrl?: string;
+  /** WebSocket endpoint for subscriptions (transaction confirmations), when it isn't derivable from rpcUrl. */
   wsUrl?: string;
   programId: string;
   usdcMint: string;

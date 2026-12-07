@@ -58,6 +58,11 @@ export function describeTxError(error: unknown): TxFailure {
       detail: "Your wallet needs a little SOL to pay transaction fees.",
     };
   }
+  // Rate limited: web3.js reports HTTP 429 as "429 <status text>: <body>", sometimes wrapped
+  // ("failed to get recent blockhash: Error: 429 …"). Not tested on the logs, where 429 can be a number.
+  if (/(?:^|Error: )429\b|too many (rpc )?requests|rate limit/i.test(message)) {
+    return { cancelled: false, title: "Network busy", detail: "Try again in a few seconds." };
+  }
   if (/blockhash not found|block height exceeded|timed out|timeout/i.test(text)) {
     return {
       cancelled: false,
