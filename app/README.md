@@ -1,8 +1,9 @@
 # SOL² Perp UI
 
 Minimal Next.js 16 (App Router) front end for the SOL² power perp: market stats, deposit and
-withdraw, long/short against Drift's AMM, position with PnL and funding, a 24 h index-vs-mark
-chart, and a payoff explainer. Phase 5 of `docs/implementation-plan.md`.
+withdraw, long/short against Drift's AMM, an account panel (balances, positions, open orders, and
+trade, funding and order history), a 24 h index-vs-mark chart, and a payoff explainer. Phase 5 of
+`docs/implementation-plan.md`.
 
 Routes: `/` is the landing page (light, `src/app/(marketing)`), `/trade` is the trading app (dark,
 `src/app/(trade)`). Each route group has its own root layout, so the two themes never mix.
@@ -53,6 +54,7 @@ Production environment variables:
 - **Browser:** the local Drift SDK (`link:../sdk`) with a polling `DriftClient` per connected wallet.
   - Orders are `placeAndTakePerpOrder` market orders with `FullFill`, so an order the AMM can't fill reverts instead of succeeding empty.
   - Close sends the reduce-only order plus `settle_multiple_pnls(TrySettle)` in one transaction.
+  - The account panel under the chart is a set of tabbed tables. Balances, Positions and Open Orders come from the polled account; an open order can be canceled (one, or all). Trade, Funding and Order History come from `/api/account-history` while one of those tabs is open, every 20 s and after each action.
   - The first deposit runs `initializeUserAccountAndDepositCollateral`.
 - **Wallets:** Phantom and Solflare through the wallet adapter. On localnet (or with `DEV_WALLET=1`) there is also a test-only *Dev wallet*: a keypair kept in localStorage.
 - **Server routes** (Node; only `keys/faucet.json`, `PYTH_API_KEY` and `SERVER_RPC_URL` live here):
@@ -60,6 +62,7 @@ Production environment variables:
   - `POST /api/price { payer }` posts and verifies the latest Hermes SOL/USD VAA (paid by the faucet key) and returns a Pyth `updatePriceFeed` instruction with the trader as its only signer. The browser puts it in front of the order in **one transaction**. Drift's AMM fills at once only if the oracle was posted in the order's slot (`Order::is_low_risk_for_amm`). If a newer price lands first, the order reverts and the UI retries once. It needs `PYTH_API_KEY`.
   - `POST /api/fill { owner, orderId }` fills that open SOL² order (the one the browser just placed) when the AMM didn't take it in the trader's own transaction. On devnet the shared Pyth feed is updated about every second, so the price an order carries is often older than one posted while the trader approved it; the feed skips it and the AMM won't fill in that slot. The order then stays open, and the server posts a fresh price and fills it in its own transaction (faucet key as the filler, settling PnL for closes). While the order's auction hasn't reached the AMM's price yet it tries again every 2 s, for at least 25 s and until the auction ends (at most 50 s), and reports what it filled (`status`: filled, partial, unfilled, expired or canceled), measured on the account before and after; the browser checks the position itself before saying "filled". Unfilled orders expire after 60 s, and the liquidator then clears them, which releases their margin.
   - `GET /api/history` returns index and mark samples taken every 10 s and kept for 24 h in `.data/`.
+  - `GET /api/account-history?authority=<wallet>` returns that wallet's SOL² trades, funding payments and orders, newest first, from the program's events (OrderRecord, OrderActionRecord, FundingPaymentRecord) in its trading account's latest 100 transactions. These include the keepers' fills, expiries and liquidations. Parsed transactions are cached per server instance, so a repeat read fetches only new ones. With `PUBLIC_DEPLOYMENT`, 30 requests a minute per IP.
   - `POST /api/rpc` is a JSON-RPC proxy to `SERVER_RPC_URL` with a method allowlist. On devnet with `SERVER_RPC_URL` set, browsers use it instead of the throttled public endpoint, and the provider key never reaches the browser. With `RPC_URL` also set (the hosted site), browsers read from `RPC_URL`, including the 2 s polling, and send only transactions here (blockhash, send, confirm). The proxy then takes only those methods, only from the site's own pages, and at most 60 calls a minute per IP.
 
 ## Check it

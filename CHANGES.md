@@ -384,3 +384,21 @@ Verified:
 - Unit tests (7): which orders are picked (market, oracle and partly filled orders; not limit, trigger or spot orders, nor unexpired or closed ones), never before the chain's clock is past max_ts by the buffer (5,000 random times), and reading the Clock sysvar.
 - Rehearsal validator (the deployed program on a copy of today's devnet state), 28 checks: while orders were live the keeper sent nothing; once they expired, with the oracle 149 slots old (stale for the AMM and for margin), it cleared a market order and the rest of a partly filled one (the filled 0.02 kept), left a limit order to its owner, filled nothing, charged each owner $0.01 and credited itself $0.02. The wallet's withdrawable amount went from $962.92 back to its whole $1,000; a reduce-only withdrawal (what the app sends) left $0.01 for the fee, so the account ends at zero, not in debt. An owner's own next order cleared their expired order first, and the keeper didn't call for it; an account liquidated in the same round got no expiry call; in a 5-second loop the keeper cleared an order once, 6 s after it expired.
 - Devnet, keeper updated on AWS: on its first round it cleared the order left by that live test (expired 6,901 s before); a test order placed to rest was cleared 19 s past its max_ts with nothing filled and $0.01 charged, and the wallet withdrew all of its $70.01.
+
+## Account panel: balances, positions, orders and history
+
+The Position card under the chart became a tabbed panel of dense tables: Balances, Positions, Open Orders, Trade History, Funding History and Order History. Every tab shows real data. The app has no TWAP, stop or take-profit orders, so the panel has no tabs or columns for them.
+
+| File | Change | Why |
+|---|---|---|
+| `app/src/components/account-tables.tsx` (new, replaces `position-panel.tsx`) | The panel: tabs with counts; headers with explanations (dotted underline); the row action pinned to the right edge when the table scrolls sideways. Positions: size, value, entry, index, PnL (ROE %), liquidation price, margin (cross), funding, carry per day, close at market. Open Orders: type, direction, sizes, value, price, reduce-only, expiry, cancel one or all. In the history tabs, each row's time links to its transaction | Everything about the account in one place, in the dense style of perp exchanges |
+| `app/src/app/api/account-history/route.ts`, `app/src/lib/server/account-history.ts` (new) | Reads the trading account's latest 100 transactions and decodes the program's OrderRecord, OrderActionRecord and FundingPaymentRecord events into trades (closed PnL from the fill's entry fields), funding payments, and orders with their final status (filled; canceled, with the program's reason; expired) | The program emits these events, but nothing read them back |
+| `app/src/lib/drift/views.ts` | Position margin (the market's size-adjusted initial margin) and ROE; the open-orders view | The new columns |
+| `app/src/lib/drift/provider.tsx` | `cancelOrders` action (one order, or several by id) | Cancel in Open Orders |
+| `app/e2e/ui-smoke.mjs`, `app/e2e/phase6.mjs` | Positions are read from the panel's table; the close button is "Close position at market"; the chart is found by its candle chart's label | The new panel. The candlestick chart had already broken the smoke test's hover step |
+
+Verified:
+- The type check, lint and production build pass.
+- Devnet, production build: the smoke test passed in full. Two wallets opened a $1,000 long and a $1,000 short in the UI, the Positions table showed both, and its button closed them.
+- Three resting limit orders placed by script: Open Orders listed them, one row's Cancel and then Cancel All cleared them, and Order History showed all three as canceled.
+- History against chain data: a wallet's 21 fills give closed PnL that matches entry and exit (e.g. $999.39 in and $1,001.15 out give +$1.75), and the two orders the keeper cleared show as expired. On the three devnet accounts with settled funding, the payments add up exactly to each account's on-chain total (−$13.365843, −$1.348648, +$1.348648).
