@@ -1,4 +1,5 @@
-// Keeper for the SOL² market. Each iteration (every 45 s):
+// Keeper for the SOL² market. Each iteration (one starts every 45 s, counted from the start of
+// the previous one, so a slow round doesn't stretch the gap between mark samples):
 //   1. posts a fresh SOL/USD price from Hermes (only if PYTH_API_KEY is set)
 //   2. samples the mark's average with update_perp_bid_ask_twap. That also re-pegs the AMM and
 //      settles funding when the hour comes, so funding reflects the whole hour's prices rather
@@ -41,6 +42,11 @@ const MARKET_INDEX = 0;
 const INTERVAL_S = Number(process.env.CRANK_INTERVAL_S ?? 45);
 // update_perp_bid_ask_twap's requirement (programs/drift/src/instructions/keeper.rs)
 const MIN_IF_STAKE = QUOTE_PRECISION.muln(1000);
+
+/** Milliseconds to wait before the next round: rounds start every interval, however long one takes. */
+export function delayUntilNextRound(startedMs: number, nowMs: number, intervalMs: number): number {
+	return Math.max(0, startedMs + intervalMs - nowMs);
+}
 
 /** Port of Drift's on_the_hour_update (programs/drift/src/math/helpers.rs). */
 export function secondsUntilFunding(
@@ -109,7 +115,8 @@ async function main() {
 	}
 
 	do {
-		const stamp = new Date().toISOString().slice(11, 19);
+		const started = Date.now();
+		const stamp = new Date(started).toISOString().slice(11, 19);
 		try {
 			if (hermes) {
 				await postSolPrice(connection, new AnchorWallet(keeper), hermes);
@@ -178,7 +185,15 @@ async function main() {
 		} catch (e) {
 			console.error(`${stamp} crank error: ${(e as Error).message}`);
 		}
-		if (!once) await new Promise((r) => setTimeout(r, INTERVAL_S * 1000));
+		if (!once) {
+			const delay = delayUntilNextRound(started, Date.now(), INTERVAL_S * 1000);
+			if (delay === 0) {
+				console.warn(
+					`${stamp} this round took ${((Date.now() - started) / 1000).toFixed(1)} s, longer than the ${INTERVAL_S} s interval: starting the next one now`
+				);
+			}
+			await new Promise((r) => setTimeout(r, delay));
+		}
 	} while (!once);
 
 	await drift.unsubscribe();
