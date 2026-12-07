@@ -68,10 +68,16 @@ async function main() {
 			? 'https://api.devnet.solana.com'
 			: 'http://127.0.0.1:8899');
 	const connection = new Connection(rpcUrl, 'confirmed');
-	// The public devnet RPC allows ~40 sendTransaction calls per 10 s per IP; stay under it.
+	// Send no faster than the endpoint accepts: the public devnet RPC allows ~40 sendTransaction
+	// calls per 10 s per IP; Helius's Developer plan allows 5 sendTransaction a second (50 requests a
+	// second for everything else). A local validator takes anything.
 	const tps = Number(
 		process.env.WRITE_TPS ??
-			(rpcUrl.includes('api.devnet.solana.com') ? 3.5 : 200)
+			(rpcUrl.includes('api.devnet.solana.com')
+				? 3.5
+				: rpcUrl.includes('helius-rpc.com')
+				? 5
+				: 200)
 	);
 	let nextSendAt = Date.now();
 	const pace = async () => {
