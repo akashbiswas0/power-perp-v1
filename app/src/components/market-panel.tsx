@@ -118,11 +118,11 @@ export function MarketPanel() {
           detail={
             view.carry.ready ? (
               <>
-                SOL vol <Num value={view.carry.volatilityPct} type="percent" decimals={1} /> measured on-chain; longs pay{" "}
-                <Num value={view.carry.dailyPct} type="percent" decimals={3} /> a day
+                SOL vol <Num value={view.carry.volatilityPct} type="percent" decimals={1} />, longs pay{" "}
+                <Num value={view.carry.dailyPct} type="percent" decimals={3} />/day
               </>
             ) : (
-              "SOL's volatility, from the oracle at each funding update"
+              "SOL's volatility, sampled hourly"
             )
           }
         />
