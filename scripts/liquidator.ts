@@ -5,7 +5,13 @@
 //      deposit in exchange for the negative PnL
 //   3. resolvePerpBankruptcy: if losses remain with no deposit left, the insurance fund covers
 //      them (the market must be tier C or safer), then other traders through funding
-// Then it closes any position it took over, so its own risk doesn't build up in a crash.
+// Then it closes any position it took over, so its own risk doesn't build up in a crash. It
+// closes in pieces: each one a reduce-only market order of at most one AMM fill
+// (1/max_fill_reserve_fraction of the base reserve, and half of one side's room). The AMM fills
+// what it can at once (a same-slot fill stops at the order's auction start price, about 1% from
+// the oracle, so a large piece fills only in part) and the rest of the order is canceled in the
+// same transaction; the next piece is sized from what is left. Up to LIQ_MAX_CLOSE_PIECES per
+// round; the next rounds close the rest.
 //
 // The liquidator needs its own account with collateral. On first run it creates one and
 // deposits LIQ_DEPOSIT_USDC of mock USDC, minted with the admin key only if it lacks the USDC.
@@ -17,10 +23,12 @@
 // before liquidating and closes positions with an order that carries its own price update.
 import { Wallet as AnchorWallet } from '@coral-xyz/anchor';
 import {
+	type AMM,
 	BN,
 	BulkAccountLoader,
 	DriftClient,
 	OracleSource,
+	PlaceAndTakeOrderSuccessCondition,
 	PositionDirection,
 	PublicKey,
 	QUOTE_PRECISION,
@@ -30,8 +38,11 @@ import {
 	ZERO,
 	getMarketOrderParams,
 	getUserAccountPublicKeySync,
+	isVariant,
+	standardizeBaseAssetAmount,
 } from '@drift-labs/sdk';
-import { Connection } from '@solana/web3.js';
+import { HermesClient } from '@pythnetwork/hermes-client';
+import { Connection, Keypair } from '@solana/web3.js';
 import { getOrCreateAssociatedTokenAccount, mintTo } from '@solana/spl-token';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -47,6 +58,7 @@ const RPC_URL = process.env.RPC_URL ?? deployment.rpcUrl;
 const MARKET_INDEX = 0;
 const INTERVAL_S = Number(process.env.LIQ_INTERVAL_S ?? 15);
 const DEPOSIT_USDC = Number(process.env.LIQ_DEPOSIT_USDC ?? 20_000);
+const MAX_CLOSE_PIECES = Number(process.env.LIQ_MAX_CLOSE_PIECES ?? 5);
 // take any amount of negative PnL in one call (the program limits it to what the account owes)
 const MAX_PNL_TRANSFER = new BN(1_000_000_000).mul(QUOTE_PRECISION);
 
@@ -150,27 +162,7 @@ async function main() {
 			}
 
 			// close what was taken over, so the liquidator doesn't carry the risk
-			await drift.fetchAccounts();
-			const own = drift.getUser().getPerpPosition(MARKET_INDEX);
-			if (own && !own.baseAssetAmount.isZero()) {
-				const sig = await placeAndTakeWithPrice(
-					drift,
-					connection,
-					liquidatorKeypair,
-					hermes,
-					getMarketOrderParams({
-						marketIndex: MARKET_INDEX,
-						direction: own.baseAssetAmount.gt(ZERO)
-							? PositionDirection.SHORT
-							: PositionDirection.LONG,
-						baseAssetAmount: own.baseAssetAmount.abs(),
-						reduceOnly: true,
-					})
-				);
-				console.log(
-					`${stamp} closed the liquidator's position (base ${own.baseAssetAmount.toString()}): ${sig}`
-				);
-			}
+			await closeOwnPosition(drift, connection, liquidatorKeypair, hermes, stamp);
 			console.log(`${stamp} checked ${checked} user account(s)`);
 		} catch (e) {
 			console.error(`${stamp} liquidator error: ${(e as Error).message}`);
@@ -179,6 +171,100 @@ async function main() {
 	} while (!once);
 
 	await drift.unsubscribe();
+}
+
+/**
+ * The largest order the AMM fills at once in `direction`: the program's
+ * calculate_amm_available_liquidity (programs/drift/src/math/amm.rs) at 90%, since the AMM moves
+ * between this read and the fill. Rounded down to the order step.
+ */
+export function ammPieceSize(amm: AMM, direction: PositionDirection): BN {
+	const maxFill = amm.baseAssetReserve.div(new BN(amm.maxFillReserveFraction));
+	const room = isVariant(direction, 'long')
+		? amm.baseAssetReserve.sub(amm.minBaseAssetReserve)
+		: amm.maxBaseAssetReserve.sub(amm.baseAssetReserve);
+	const onSide = BN.max(ZERO, room).divn(2); // one fill takes at most half of a side's room
+	return standardizeBaseAssetAmount(
+		BN.min(maxFill, onSide).muln(9).divn(10),
+		amm.orderStepSize
+	);
+}
+
+/**
+ * Closes the liquidator's own position piece by piece: a reduce-only market order of at most
+ * ammPieceSize, which keeps what the AMM fills at once and cancels the rest (PartialFill: it
+ * reverts only if nothing fills). One FullFill order for the whole position reverted every round
+ * once the position was more than the AMM fills at once. After each piece it reads the account
+ * again (at the piece's slot or later) and sizes the next from what is left.
+ * Stops after MAX_CLOSE_PIECES, on a failure, or when a piece fills nothing; the next round goes on.
+ */
+async function closeOwnPosition(
+	drift: DriftClient,
+	connection: Connection,
+	signer: Keypair,
+	hermes: HermesClient | undefined,
+	stamp: string
+): Promise<void> {
+	const user = drift.getUser();
+	await drift.fetchAccounts();
+	for (let piece = 1; piece <= MAX_CLOSE_PIECES; piece++) {
+		const own = user.getPerpPosition(MARKET_INDEX);
+		if (!own || own.baseAssetAmount.isZero()) return;
+		const direction = own.baseAssetAmount.gt(ZERO)
+			? PositionDirection.SHORT
+			: PositionDirection.LONG;
+		const limit = ammPieceSize(drift.getPerpMarketAccount(MARKET_INDEX).amm, direction);
+		if (limit.isZero()) {
+			console.error(
+				`${stamp} can't close the liquidator's position (base ${own.baseAssetAmount.toString()}): the AMM has no room on that side`
+			);
+			return;
+		}
+		const size = BN.min(own.baseAssetAmount.abs(), limit);
+		let sig: string;
+		try {
+			sig = await placeAndTakeWithPrice(
+				drift,
+				connection,
+				signer,
+				hermes,
+				getMarketOrderParams({
+					marketIndex: MARKET_INDEX,
+					direction,
+					baseAssetAmount: size,
+					reduceOnly: true,
+				}),
+				undefined,
+				PlaceAndTakeOrderSuccessCondition.PartialFill
+			);
+		} catch (e) {
+			console.error(
+				`${stamp} closing ${size.toString()} of the liquidator's position (base ${own.baseAssetAmount.toString()}) failed: ${(e as Error).message}`
+			);
+			return;
+		}
+		// read the account and the AMM at the piece's slot or later before sizing the next one
+		const landed = (await connection.getSignatureStatuses([sig])).value[0]?.slot ?? 0;
+		for (let i = 0; i < 20; i++) {
+			await drift.fetchAccounts();
+			if ((user.getUserAccountAndSlot()?.slot ?? 0) >= landed) break;
+			await new Promise((r) => setTimeout(r, 500));
+		}
+		const left = user.getPerpPosition(MARKET_INDEX)?.baseAssetAmount ?? ZERO;
+		console.log(
+			`${stamp} closing the liquidator's position, piece ${piece} (up to ${size.toString()}): base ${own.baseAssetAmount.toString()} → ${left.toString()}: ${sig}`
+		);
+		if (left.abs().gte(own.baseAssetAmount.abs())) {
+			console.error(`${stamp} that piece didn't reduce the position: stopping until the next round`);
+			return;
+		}
+	}
+	const left = user.getPerpPosition(MARKET_INDEX)?.baseAssetAmount ?? ZERO;
+	if (!left.isZero()) {
+		console.log(
+			`${stamp} the liquidator still holds base ${left.toString()} after ${MAX_CLOSE_PIECES} pieces: the next round closes more`
+		);
+	}
 }
 
 /** Below maintenance margin with a position, bankrupt, or with losses beyond its collateral. */
@@ -239,7 +325,9 @@ async function liquidate(
 	return steps;
 }
 
-main().catch((e) => {
-	console.error(e);
-	process.exit(1);
-});
+if (require.main === module) {
+	main().catch((e) => {
+		console.error(e);
+		process.exit(1);
+	});
+}

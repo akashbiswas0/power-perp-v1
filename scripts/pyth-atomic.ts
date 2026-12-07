@@ -12,6 +12,7 @@
 import { Wallet } from '@coral-xyz/anchor';
 import {
 	DriftClient,
+	MarketType,
 	OptionalOrderParams,
 	PlaceAndTakeOrderSuccessCondition,
 } from '@drift-labs/sdk';
@@ -125,7 +126,10 @@ export function isStalePriceFailure(error: unknown): boolean {
 }
 
 /**
- * Market order against the AMM, FullFill: it fills completely or the transaction reverts.
+ * Market order against the AMM, FullFill by default: it fills completely or the transaction
+ * reverts. PartialFill keeps whatever the AMM fills at once and cancels the rest of the order in
+ * the same transaction (an immediate-or-cancel; the program allows that flag only on limit
+ * orders); it reverts only if nothing fills.
  * With Hermes, the order carries its own price update and is retried if a newer price landed
  * between preparing the update and the order (Pyth's sponsor posts every ~40 s). Without Hermes
  * (localnet) it's a plain placeAndTake.
@@ -136,7 +140,8 @@ export async function placeAndTakeWithPrice(
 	signer: Keypair,
 	hermes: HermesClient | undefined,
 	orderParams: OptionalOrderParams,
-	log: (line: string) => void = () => undefined
+	log: (line: string) => void = () => undefined,
+	successCondition: PlaceAndTakeOrderSuccessCondition = PlaceAndTakeOrderSuccessCondition.FullFill
 ): Promise<string> {
 	for (let attempt = 1; ; attempt++) {
 		const pre = hermes
@@ -152,11 +157,20 @@ export async function placeAndTakeWithPrice(
 				orderParams,
 				undefined,
 				undefined,
-				PlaceAndTakeOrderSuccessCondition.FullFill
+				successCondition
 			);
-			const tx = await drift.buildTransaction(
-				pre ? [pre.instruction, orderIx] : [orderIx]
-			);
+			const ixs = pre ? [pre.instruction, orderIx] : [orderIx];
+			if (successCondition === PlaceAndTakeOrderSuccessCondition.PartialFill) {
+				// what the AMM didn't fill stays open as a resting order: cancel it right away
+				ixs.push(
+					await drift.getCancelOrdersIx(
+						MarketType.PERP,
+						orderParams.marketIndex,
+						orderParams.direction
+					)
+				);
+			}
+			const tx = await drift.buildTransaction(ixs);
 			// Measure against the 1,232-byte limit (the SDK sets payer and blockhash again when sending).
 			const legacy = tx as Transaction;
 			legacy.feePayer = signer.publicKey;
