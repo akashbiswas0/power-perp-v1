@@ -2,11 +2,11 @@
 
 import { AlertCircleIcon } from "lucide-react";
 import { AccountPanel } from "@/components/account-panel";
+import { AccountTables } from "@/components/account-tables";
 import { Header } from "@/components/header";
 import { MarketPanel } from "@/components/market-panel";
 import { PanelBoundary } from "@/components/panel-boundary";
 import { PayoffChart } from "@/components/payoff-chart";
-import { PositionPanel } from "@/components/position-panel";
 import { PriceChart } from "@/components/price-chart";
 import { Providers } from "@/components/providers";
 import { TradeBox } from "@/components/trade-box";
@@ -46,7 +46,7 @@ export function Dashboard({ config }: { config: AppConfig }) {
           <PanelBoundary name="market">
             <MarketPanel />
           </PanelBoundary>
-          {/* DOM order = small-screen order (trade, account, chart, position, payoff), so tab
+          {/* DOM order = small-screen order (trade, account, chart, positions, payoff), so tab
               order matches what's on screen; on large screens the trade column moves right. */}
           <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
             <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1">
@@ -61,8 +61,8 @@ export function Dashboard({ config }: { config: AppConfig }) {
               <PanelBoundary name="chart">
                 <PriceChart />
               </PanelBoundary>
-              <PanelBoundary name="position">
-                <PositionPanel />
+              <PanelBoundary name="positions">
+                <AccountTables />
               </PanelBoundary>
               <PanelBoundary name="payoff">
                 <PayoffChart />

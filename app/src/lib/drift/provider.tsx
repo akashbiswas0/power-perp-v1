@@ -47,7 +47,7 @@ import { browserEndpoints, retryingFetch } from "@/lib/rpc";
 import { describeTxError, explorerTxUrl, isStalePriceFailure } from "@/lib/tx";
 import type { AppConfig } from "@/lib/types";
 
-export type ActionKind = "faucet" | "deposit" | "withdraw" | "trade" | "close";
+export type ActionKind = "faucet" | "deposit" | "withdraw" | "trade" | "close" | "cancel";
 
 type Balances = { sol: number | null; usdc: number | null };
 
@@ -74,6 +74,8 @@ type DriftContextValue = {
   withdraw: (amount: BN) => Promise<boolean>;
   trade: (direction: "long" | "short", baseAssetAmount: BN, label: string) => Promise<boolean>;
   close: () => Promise<boolean>;
+  /** Cancels these open orders (and releases the margin they hold). */
+  cancelOrders: (orderIds: number[]) => Promise<boolean>;
 };
 
 /** An error whose title and message are already written for the person using the app. */
@@ -695,6 +697,21 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     [run, requireClient, sendWithFreshPrice, confirmFill, config.marketIndex, config.pricePosting],
   );
 
+  const cancelOrders = useCallback(
+    (orderIds: number[]) =>
+      run(
+        "cancel",
+        orderIds.length === 1
+          ? { pending: `Canceling order #${orderIds[0]}…`, success: `Order #${orderIds[0]} canceled` }
+          : { pending: `Canceling ${orderIds.length} orders…`, success: `${orderIds.length} orders canceled` },
+        async () => {
+          const c = requireClient();
+          return orderIds.length === 1 ? c.cancelOrder(orderIds[0]) : c.cancelOrdersByIds(orderIds);
+        },
+      ),
+    [run, requireClient],
+  );
+
   const user = client && hasAccount && client.hasUser() ? client.getUser() : null;
   const value: DriftContextValue = {
     config,
@@ -715,6 +732,7 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     withdraw,
     trade,
     close,
+    cancelOrders,
   };
 
   return <DriftContext.Provider value={value}>{children}</DriftContext.Provider>;

@@ -5,12 +5,15 @@ import {
   calculateBidAskPrice,
   calculateEntryPrice,
   calculateLongShortFundingRateAndLiveTwaps,
+  calculateMarketMarginRatio,
   calculateSpreadReserves,
   getSquaredIndexCarryInfo,
+  isVariant,
   type DriftClient,
   type User,
 } from "@drift-labs/sdk";
 import { secondsUntilFunding } from "@/lib/funding";
+import type { OrderKind } from "@/lib/types";
 
 // Drift fixed-point scales: PRICE / QUOTE 1e6, BASE 1e9, FUNDING_RATE 1e9, leverage 1e4.
 const PRICE = 1e6;
@@ -145,6 +148,11 @@ export type PositionView = {
   /** Net funding, positive = received: settled (account lifetime) + not yet settled. */
   funding: number;
   liqPrice: number | null;
+  /** Initial margin the position needs, USD, with the size premium. Cross margin: the whole
+   * collateral backs it. */
+  margin: number;
+  /** Unrealized PnL as a % of that margin (return on equity). */
+  roePct: number;
 };
 
 export function positionView(user: User, marketIndex: number, index: number): PositionView | null {
@@ -154,10 +162,16 @@ export function positionView(user: User, marketIndex: number, index: number): Po
   const entry = calculateEntryPrice(position).toNumber() / PRICE;
   const pnl = user.getUnrealizedPNL(false, marketIndex).toNumber() / QUOTE;
   const liq = user.liquidationPrice(marketIndex).toNumber() / PRICE;
+  const market = user.driftClient.getPerpMarketAccount(marketIndex);
+  const marginRatio = market
+    ? calculateMarketMarginRatio(market, position.baseAssetAmount.abs(), "Initial", user.getUserAccount().maxMarginRatio) / 1e4
+    : 0;
+  const notional = Math.abs(base) * index;
+  const margin = notional * marginRatio;
   return {
     side: base > 0 ? "long" : "short",
     base,
-    notional: Math.abs(base) * index,
+    notional,
     entry,
     pnl,
     pnlPct: (pnl / (Math.abs(base) * entry)) * 100,
@@ -166,7 +180,45 @@ export function positionView(user: User, marketIndex: number, index: number): Po
         user.getUnrealizedFundingPNL(marketIndex).toNumber()) /
       QUOTE,
     liqPrice: liq > 0 ? liq : null,
+    margin,
+    roePct: margin > 0 ? (pnl / margin) * 100 : 0,
   };
+}
+
+export type OpenOrderView = {
+  orderId: number;
+  kind: OrderKind;
+  side: "long" | "short";
+  reduceOnly: boolean;
+  /** Contracts ordered, and filled so far. */
+  base: number;
+  filled: number;
+  /** Limit price, USD; null for orders without one (market orders). */
+  price: number | null;
+  /** Seconds until the program expires it (negative once it has); null if it never does. */
+  expiresInSec: number | null;
+};
+
+/** The account's open SOL² orders, newest first. */
+export function openOrdersView(user: User, marketIndex: number, nowSec: number): OpenOrderView[] {
+  return user
+    .getUserAccount()
+    .orders.filter((o) => isVariant(o.status, "open") && isVariant(o.marketType, "perp") && o.marketIndex === marketIndex)
+    .map((o) => {
+      const kind = Object.keys(o.orderType)[0];
+      const maxTs = o.maxTs.toNumber();
+      return {
+        orderId: o.orderId,
+        kind: (["limit", "oracle", "triggerMarket", "triggerLimit"].includes(kind) ? kind : "market") as OrderKind,
+        side: isVariant(o.direction, "long") ? ("long" as const) : ("short" as const),
+        reduceOnly: o.reduceOnly,
+        base: o.baseAssetAmount.toNumber() / BASE,
+        filled: o.baseAssetAmountFilled.toNumber() / BASE,
+        price: o.price.gtn(0) ? o.price.toNumber() / PRICE : null,
+        expiresInSec: maxTs > 0 ? maxTs - nowSec : null,
+      };
+    })
+    .sort((a, b) => b.orderId - a.orderId);
 }
 
 export type TradePreview = {
