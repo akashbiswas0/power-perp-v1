@@ -1021,7 +1021,10 @@ pub fn handle_initialize_perp_market(
         last_fill_price: 0,
         lp_pool_id,
         market_config: 0,
-        padding: [0; 22],
+        padding: [0; 2],
+        underlying_variance_weight: 0,
+        underlying_variance: 0,
+        last_variance_sample_price: 0,
         amm: AMM {
             oracle: *ctx.accounts.oracle.key,
             oracle_source,

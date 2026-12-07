@@ -731,3 +731,124 @@ mod amm_can_fill_order_tests {
         assert!(!can_fill);
     }
 }
+
+mod squared_index_carry {
+    use crate::math::constants::{FUNDING_RATE_BUFFER, PRICE_PRECISION_I64};
+    use crate::state::oracle::OracleSource;
+    use crate::state::perp_market::{PerpMarket, AMM};
+    use crate::state::traits::Size;
+
+    fn squared_market(variance: u64) -> PerpMarket {
+        PerpMarket {
+            amm: AMM {
+                oracle_source: OracleSource::PythPullSquared,
+                funding_period: 3600,
+                ..AMM::default()
+            },
+            underlying_variance: variance,
+            ..PerpMarket::default()
+        }
+    }
+
+    #[test]
+    fn account_size_is_unchanged() {
+        // the estimator lives in what used to be padding: the account keeps its 1,216 bytes
+        assert_eq!(std::mem::size_of::<PerpMarket>() + 8, PerpMarket::SIZE);
+        assert_eq!(PerpMarket::SIZE, 1216);
+    }
+
+    #[test]
+    fn funding_offset_is_the_carry_for_squared_markets_only() {
+        let oracle_twap = 3_800 * PRICE_PRECISION_I64;
+        // 70% volatility: 0.49 / 365 a day = $5.101369 a day on a $3,800 contract
+        let market = squared_market(490_000_000);
+        assert_eq!(market.get_funding_offset(oracle_twap).unwrap(), 5_101_369);
+        assert_eq!(market.get_funding_offset_rate().unwrap(), 1_342_465);
+
+        // no estimate yet: no carry, and no fixed offset either
+        let market = squared_market(0);
+        assert_eq!(market.get_funding_offset(oracle_twap).unwrap(), 0);
+        assert_eq!(market.get_funding_offset_rate().unwrap(), 0);
+
+        // other markets keep the fixed 1/5000 a day (7.3% a year)
+        let mut market = squared_market(490_000_000);
+        market.amm.oracle_source = OracleSource::PythPull;
+        assert_eq!(market.get_funding_offset(oracle_twap).unwrap(), 760_000);
+        assert_eq!(market.get_funding_offset_rate().unwrap(), 200_000);
+    }
+
+    #[test]
+    fn variance_sample_at_each_funding_update() {
+        let t0 = 1_765_000_000;
+        let mut market = squared_market(0);
+        market.amm.last_funding_rate_ts = t0 - 3600;
+
+        // first funding update after the upgrade: only records the price
+        market.update_underlying_variance(3_800_000_000, t0).unwrap();
+        assert_eq!(market.last_variance_sample_price, 3_800_000_000);
+        assert_eq!(market.underlying_variance, 0);
+        assert_eq!(market.underlying_variance_weight, 0);
+
+        // the controller sets last_funding_rate_ts after each update; the next one is an hour later:
+        // SOL +0.5% gives the first estimate, 0.217905 (46.7% volatility)
+        market.amm.last_funding_rate_ts = t0;
+        market
+            .update_underlying_variance(3_838_095_000, t0 + 3600)
+            .unwrap();
+        assert_eq!(market.underlying_variance, 217_905_000);
+        assert_eq!(market.underlying_variance_weight, 4_117_377);
+        assert_eq!(market.last_variance_sample_price, 3_838_095_000);
+    }
+
+    #[test]
+    fn other_markets_and_bad_prices_take_no_sample() {
+        let mut market = squared_market(0);
+        market.amm.oracle_source = OracleSource::PythPull;
+        market.update_underlying_variance(3_800_000_000, 1_765_000_000).unwrap();
+        assert_eq!(market.last_variance_sample_price, 0);
+
+        let mut market = squared_market(0);
+        market.update_underlying_variance(0, 1_765_000_000).unwrap();
+        market.update_underlying_variance(-5, 1_765_000_000).unwrap();
+        assert_eq!(market.last_variance_sample_price, 0);
+    }
+
+    #[test]
+    fn trigger_basis_excludes_the_carry() {
+        // funding = premium + carry. The trigger-price basis must be the premium part only, the same as
+        // for a market whose funding is premium + the fixed offset
+        let oracle_twap = 3_800 * PRICE_PRECISION_I64;
+        let oracle_price = oracle_twap;
+        let premium = oracle_twap / 1000; // mark 0.1% over the index
+        let rate = |spread: i64| spread * FUNDING_RATE_BUFFER as i64 / 24;
+
+        let mut squared = squared_market(490_000_000);
+        let carry = squared.get_funding_offset(oracle_twap).unwrap();
+        squared.amm.last_funding_rate = rate(premium + carry);
+        squared.amm.last_funding_oracle_twap = oracle_twap;
+        squared.amm.last_funding_rate_ts = 1_765_000_000;
+
+        let mut plain = squared_market(0);
+        plain.amm.oracle_source = OracleSource::PythPull;
+        let offset = plain.get_funding_offset(oracle_twap).unwrap();
+        plain.amm.last_funding_rate = rate(premium + offset);
+        plain.amm.last_funding_oracle_twap = oracle_twap;
+        plain.amm.last_funding_rate_ts = 1_765_000_000;
+
+        for elapsed in [0, 1800, 3600] {
+            let now = 1_765_000_000 + elapsed;
+            let a = squared.get_last_funding_basis(oracle_price, now).unwrap();
+            let b = plain.get_last_funding_basis(oracle_price, now).unwrap();
+            // the rate's integer rounding, times 24, leaves up to ~$0.0001 on a $3,800 price
+            assert!((a - b).abs() <= 100, "elapsed {}: {} vs {}", elapsed, a, b);
+        }
+        // at the update the basis is the premium: 0.1% of the price, $3.80
+        let a = squared.get_last_funding_basis(oracle_price, 1_765_000_000).unwrap();
+        assert!((a - 3_800_000).abs() <= 100, "basis = {}", a);
+
+        // carry only, no premium: no basis
+        squared.amm.last_funding_rate = rate(carry);
+        let a = squared.get_last_funding_basis(oracle_price, 1_765_000_000).unwrap();
+        assert!(a.abs() <= 100, "basis = {}", a);
+    }
+}

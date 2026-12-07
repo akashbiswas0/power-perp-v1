@@ -213,6 +213,15 @@ pub const FUNDING_RATE_OFFSET_DENOMINATOR: i64 = 5000; // 5000 => 7.3% annualize
 pub const FUNDING_RATE_OFFSET_PERCENTAGE: i64 =
     FUNDING_RATE_PRECISION_I64 / FUNDING_RATE_OFFSET_DENOMINATOR;
 
+// SQUARED-INDEX CARRY (power-perp fork)
+// A long on a squared index gains p(p-1)/2 * sigma^2 = sigma^2 a year from convexity (sigma = the
+// underlying's volatility), so for PythPullSquared markets funding charges longs the underlying's
+// measured variance in place of the fixed offset above. See math/carry.rs.
+pub const VARIANCE_PRECISION: u128 = 1_000_000_000; // annualized variance: 490_000_000 = 70% volatility
+pub const VARIANCE_WEIGHT_PRECISION: u128 = 1_000_000_000; // the estimator's sum of weights, in [0, 1]
+pub const VARIANCE_HALF_LIFE: i64 = 7 * TWENTY_FOUR_HOUR; // the estimator forgets half its memory in 7 days
+pub const VARIANCE_SAMPLE_CAP_SIGMAS: u128 = 20; // one sample's return counts at most 20 sigma * sqrt(dt)
+
 // ORDERS
 pub const AUCTION_DERIVE_PRICE_FRACTION: i64 = 200;
 

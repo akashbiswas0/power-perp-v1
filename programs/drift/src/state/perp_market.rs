@@ -10,13 +10,15 @@ use std::cmp::max;
 use crate::controller::position::PositionDirection;
 use crate::error::{DriftResult, ErrorCode};
 use crate::math::amm::{self};
+use crate::math::carry;
 use crate::math::casting::Cast;
 #[cfg(test)]
 use crate::math::constants::{AMM_RESERVE_PRECISION, MAX_CONCENTRATION_COEFFICIENT};
 use crate::math::constants::{
     AMM_TO_QUOTE_PRECISION_RATIO, BID_ASK_SPREAD_PRECISION, BID_ASK_SPREAD_PRECISION_I128,
     BID_ASK_SPREAD_PRECISION_U128, DEFAULT_REVENUE_SINCE_LAST_FUNDING_SPREAD_RETREAT,
-    FUNDING_RATE_BUFFER_I128, FUNDING_RATE_OFFSET_PERCENTAGE, LIQUIDATION_FEE_PRECISION,
+    FUNDING_RATE_BUFFER_I128, FUNDING_RATE_OFFSET_DENOMINATOR, FUNDING_RATE_OFFSET_PERCENTAGE,
+    FUNDING_RATE_PRECISION_I64, LIQUIDATION_FEE_PRECISION,
     LIQUIDATION_FEE_TO_MARGIN_PRECISION_RATIO, MARGIN_PRECISION, MARGIN_PRECISION_U128,
     MAX_LIQUIDATION_MULTIPLIER, PEG_PRECISION, PERCENTAGE_PRECISION, PERCENTAGE_PRECISION_I128,
     PERCENTAGE_PRECISION_I64, PERCENTAGE_PRECISION_U64, PRICE_PRECISION, PRICE_PRECISION_I128,
@@ -258,7 +260,19 @@ pub struct PerpMarket {
     pub last_fill_price: u64,
     pub lp_pool_id: u8,
     pub market_config: u8,
-    pub padding: [u8; 22],
+    pub padding: [u8; 2],
+    /// Squared-index markets only (power-perp fork): the sum of the variance estimator's weights,
+    /// 0 before its first sample and approaching 1 as samples accumulate. See math/carry.rs
+    /// precision: VARIANCE_WEIGHT_PRECISION
+    pub underlying_variance_weight: u32,
+    /// Squared-index markets only: the underlying's annualized variance, measured from the oracle at
+    /// each funding update. Funding charges longs this much a year for convexity
+    /// precision: VARIANCE_PRECISION
+    pub underlying_variance: u64,
+    /// Squared-index markets only: the oracle price at the last variance sample (the last funding
+    /// update), 0 before the first sample
+    /// precision: PRICE_PRECISION
+    pub last_variance_sample_price: u64,
 }
 
 impl Default for PerpMarket {
@@ -307,7 +321,10 @@ impl Default for PerpMarket {
             last_fill_price: 0,
             lp_pool_id: 0,
             market_config: 0,
-            padding: [0; 22],
+            padding: [0; 2],
+            underlying_variance_weight: 0,
+            underlying_variance: 0,
+            last_variance_sample_price: 0,
         }
     }
 }
@@ -451,6 +468,62 @@ impl PerpMarket {
         } else {
             oracle_price_twap.safe_div(10) // 10%
         }
+    }
+
+    /// The market's index is the square of its underlying (power-perp fork)
+    pub fn is_squared_index(&self) -> bool {
+        self.amm.oracle_source == OracleSource::PythPullSquared
+    }
+
+    /// What funding adds to the mark−oracle premium, per day, in price units: for squared-index
+    /// markets the convexity carry (oracle twap · measured variance / 365), otherwise the fixed
+    /// offset of 1/FUNDING_RATE_OFFSET_DENOMINATOR a day (7.3% a year)
+    pub fn get_funding_offset(&self, oracle_price_twap: i64) -> DriftResult<i64> {
+        if self.is_squared_index() {
+            carry::calculate_daily_carry(oracle_price_twap, self.underlying_variance)
+        } else {
+            oracle_price_twap
+                .abs()
+                .safe_div(FUNDING_RATE_OFFSET_DENOMINATOR)
+        }
+    }
+
+    /// The same offset as a daily rate, in FUNDING_RATE_PRECISION
+    pub fn get_funding_offset_rate(&self) -> DriftResult<i64> {
+        if self.is_squared_index() {
+            carry::calculate_daily_carry_rate(
+                self.underlying_variance,
+                FUNDING_RATE_PRECISION_I64.cast()?,
+            )
+        } else {
+            Ok(FUNDING_RATE_OFFSET_PERCENTAGE)
+        }
+    }
+
+    /// Squared-index markets: take a variance sample at a funding update (math/carry.rs). The first
+    /// call only records the price; each later one adds the squared return since the previous
+    /// funding update to the estimate.
+    pub fn update_underlying_variance(&mut self, oracle_price: i64, now: i64) -> DriftResult {
+        if !self.is_squared_index() || oracle_price <= 0 {
+            return Ok(());
+        }
+        let price = oracle_price.cast::<u64>()?;
+
+        if self.last_variance_sample_price > 0 {
+            let dt = now.safe_sub(self.amm.last_funding_rate_ts)?;
+            let sample = carry::calculate_variance_sample(self.last_variance_sample_price, price, dt)?;
+            let (variance, weight_sum) = carry::update_variance_estimate(
+                self.underlying_variance,
+                self.underlying_variance_weight,
+                sample,
+                dt,
+            )?;
+            self.underlying_variance = variance;
+            self.underlying_variance_weight = weight_sum;
+        }
+        self.last_variance_sample_price = price;
+
+        Ok(())
     }
 
     pub fn is_high_leverage_mode_enabled(&self) -> bool {
@@ -826,8 +899,10 @@ impl PerpMarket {
                 .safe_mul(PRICE_PRECISION_I128)?
                 .safe_div(self.amm.last_funding_oracle_twap.cast::<i128>()?)?
                 .safe_mul(24)?;
+            // the premium part of the last funding rate: take out the offset (the carry, for
+            // squared-index markets: it is set at the funding update and unchanged since)
             let last_funding_rate_pre_adj =
-                last_funding_rate.safe_sub(FUNDING_RATE_OFFSET_PERCENTAGE as i128)?;
+                last_funding_rate.safe_sub(self.get_funding_offset_rate()? as i128)?;
 
             let time_left_until_funding_update = now
                 .safe_sub(self.amm.last_funding_rate_ts)?
