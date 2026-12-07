@@ -15,7 +15,9 @@ import {
   getUserAccountPublicKeySync,
   isVariant,
   type IWallet,
+  type TxSigAndSlot,
   type User,
+  type UserAccount,
 } from "@drift-labs/sdk";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { useAnchorWallet } from "@solana/wallet-adapter-react";
@@ -93,6 +95,42 @@ export function useDrift(): DriftContextValue {
 }
 
 const SUBSCRIBE_TIMEOUT_MS = 20_000;
+
+/** An order about to be sent, and the account as it was just before, to measure what filled. */
+type OrderIntent = {
+  direction: PositionDirection;
+  baseAssetAmount: BN;
+  reduceOnly: boolean;
+  /** The account's next order id before sending: the placed order's id is at least this. */
+  nextOrderId: number;
+  /** The SOL² position before the order (base, precision 1e9). */
+  baseBefore: BN;
+};
+
+/** The position's base in `marketIndex`; empty position slots hold 0. */
+function perpBase(account: UserAccount, marketIndex: number): BN {
+  return account.perpPositions
+    .filter((p) => p.marketIndex === marketIndex)
+    .reduce((sum, p) => sum.add(p.baseAssetAmount), new BN(0));
+}
+
+/**
+ * The wallet's account as read at `minSlot` or later. Reads go to a different RPC than the one
+ * that confirmed the transaction, and it can be a slot or two behind.
+ */
+async function readUserAtSlot(user: User, minSlot: number): Promise<UserAccount> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await user.fetchAccounts();
+    if ((user.getUserAccountAndSlot()?.slot ?? 0) >= minSlot) return user.getUserAccount();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new UserFacingError(
+    "Couldn't confirm the fill yet",
+    "The network is slow to show the result. Check your position in a moment.",
+  );
+}
+
+const contracts = (base: BN) => (base.toNumber() / 1e9).toFixed(4); // the market's step is 0.0001
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return Promise.race([
@@ -431,14 +469,13 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
    * and reverts; one retry with a fresh price fixes that.
    */
   const sendWithFreshPrice = useCallback(
-    async (c: DriftClient, buildIxs: () => Promise<TransactionInstruction[]>): Promise<string> => {
+    async (c: DriftClient, buildIxs: () => Promise<TransactionInstruction[]>): Promise<TxSigAndSlot> => {
       for (let attempt = 1; ; attempt++) {
         const priceIx = await fetchPriceUpdateIx();
         try {
           const ixs = await buildIxs();
           const tx = await c.buildTransaction(priceIx ? [priceIx, ...ixs] : ixs);
-          const { txSig } = await c.sendTransaction(tx, [], c.opts);
-          return txSig;
+          return await c.sendTransaction(tx, [], c.opts);
         } catch (e) {
           if (attempt >= 2 || !priceIx || !isStalePriceFailure(e)) throw e;
           toast.info("A newer SOL price landed first", {
@@ -450,34 +487,71 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     [fetchPriceUpdateIx],
   );
 
+  /** The order to send, with the account read fresh: its next order id and current position. */
+  const orderIntent = useCallback(
+    async (c: DriftClient, direction: PositionDirection, baseAssetAmount: BN, reduceOnly: boolean): Promise<OrderIntent> => {
+      const user = c.getUser();
+      await user.fetchAccounts();
+      const account = user.getUserAccount();
+      return {
+        direction,
+        baseAssetAmount,
+        reduceOnly,
+        nextOrderId: account.nextOrderId,
+        baseBefore: perpBase(account, config.marketIndex),
+      };
+    },
+    [config.marketIndex],
+  );
+
   /**
    * After a trade or close transaction: if the AMM didn't take the order, it stays open, and the
-   * server fills it (/api/fill: a fresh price, then the fill, in its own transaction). On devnet
-   * the shared Pyth feed is updated about every second, so the price inside the trader's own
-   * transaction is often older than one posted while they approved it; the feed skips it and the
-   * AMM won't fill in that slot. Any price posted after the order makes it fillable.
+   * server fills that order (/api/fill: a fresh price, then the fill, in its own transaction). On
+   * devnet the shared Pyth feed is updated about every second, so the price inside the trader's
+   * own transaction is often older than one posted while they approved it; the feed skips it and
+   * the AMM won't fill in that slot. Any price posted after the order makes it fillable.
+   * Success is judged by the position: it must have moved by the whole order.
    */
-  const fillIfOpen = useCallback(
-    async (c: DriftClient, placed: string): Promise<string> => {
-      await c.fetchAccounts();
-      const open = c
-        .getUser()
-        .getUserAccount()
-        .orders.some((o) => isVariant(o.status, "open") && o.marketIndex === config.marketIndex);
-      if (!open) return placed; // filled in the trader's own transaction
-      const res = await fetch("/api/fill", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ owner: walletKey }),
-      });
-      const body = (await res.json().catch(() => ({}))) as Partial<FillResponse>;
-      if (!res.ok || !body.signature || !body.filled) {
+  const confirmFill = useCallback(
+    async (c: DriftClient, placed: TxSigAndSlot, intent: OrderIntent): Promise<string> => {
+      const user = c.getUser();
+      let account = await readUserAtSlot(user, placed.slot);
+      const long = isVariant(intent.direction, "long");
+      // the order this transaction placed, if the AMM left it open
+      const order = account.orders.find(
+        (o) =>
+          isVariant(o.status, "open") &&
+          isVariant(o.marketType, "perp") &&
+          o.marketIndex === config.marketIndex &&
+          o.orderId >= intent.nextOrderId &&
+          isVariant(o.direction, long ? "long" : "short") &&
+          o.reduceOnly === intent.reduceOnly &&
+          o.baseAssetAmount.eq(intent.baseAssetAmount),
+      );
+      let signature = placed.txSig;
+      let reason = "The AMM didn't take the order.";
+      if (order) {
+        const res = await fetch("/api/fill", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ owner: walletKey, orderId: order.orderId }),
+        });
+        const body = (await res.json().catch(() => ({}))) as Partial<FillResponse>;
+        if (body.error || !res.ok) reason = body.error ?? `The server couldn't fill it (HTTP ${res.status}).`;
+        if (body.signature) signature = body.signature;
+        // what the account shows after the server's fill (or now, if the server didn't send one)
+        account = await readUserAtSlot(user, body.slot ?? placed.slot);
+      }
+      const moved = perpBase(account, config.marketIndex).sub(intent.baseBefore);
+      const filled = long ? moved : moved.neg();
+      if (filled.gte(intent.baseAssetAmount)) return signature;
+      if (filled.gtn(0)) {
         throw new UserFacingError(
-          "Order placed, but not filled",
-          `${body.error ?? `HTTP ${res.status}`} Unfilled orders expire within a minute.`,
+          "Order partly filled",
+          `${contracts(filled)} of ${contracts(intent.baseAssetAmount)} contracts filled. ${reason} The rest expires within a minute.`,
         );
       }
-      return body.signature;
+      throw new UserFacingError("Order placed, but not filled", `${reason} Unfilled orders expire within a minute.`);
     },
     [walletKey, config.marketIndex],
   );
@@ -548,11 +622,13 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
     (direction: "long" | "short", baseAssetAmount: BN, label: string) =>
       run("trade", { pending: `${label}…`, success: `${label}: filled` }, async () => {
         const c = requireClient();
+        const orderDirection = direction === "long" ? PositionDirection.LONG : PositionDirection.SHORT;
+        const intent = config.pricePosting ? await orderIntent(c, orderDirection, baseAssetAmount, false) : null;
         const placed = await sendWithFreshPrice(c, async () => [
           await c.getPlaceAndTakePerpOrderIx(
             getMarketOrderParams({
               marketIndex: config.marketIndex,
-              direction: direction === "long" ? PositionDirection.LONG : PositionDirection.SHORT,
+              direction: orderDirection,
               baseAssetAmount,
             }),
             undefined,
@@ -562,9 +638,9 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
             config.pricePosting ? undefined : PlaceAndTakeOrderSuccessCondition.FullFill,
           ),
         ]);
-        return config.pricePosting ? fillIfOpen(c, placed) : placed;
+        return intent ? confirmFill(c, placed, intent) : placed.txSig;
       }),
-    [run, requireClient, sendWithFreshPrice, fillIfOpen, config.marketIndex, config.pricePosting],
+    [run, requireClient, sendWithFreshPrice, orderIntent, confirmFill, config.marketIndex, config.pricePosting],
   );
 
   const close = useCallback(
@@ -572,16 +648,30 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
       run("close", { pending: "Closing position…", success: "Position closed" }, async () => {
         const c = requireClient();
         const user = c.getUser();
+        // with the server filling, the close is sized from a fresh read, which also sets what
+        // the fill is measured against
+        if (config.pricePosting) await user.fetchAccounts();
         const position = user.getPerpPosition(config.marketIndex);
         if (!position || position.baseAssetAmount.isZero()) {
           throw new UserFacingError("Nothing to close", "There's no open SOL² position.");
         }
+        const direction = position.baseAssetAmount.isNeg() ? PositionDirection.LONG : PositionDirection.SHORT;
+        const size = position.baseAssetAmount.abs();
+        const intent: OrderIntent | null = config.pricePosting
+          ? {
+              direction,
+              baseAssetAmount: size,
+              reduceOnly: true,
+              nextOrderId: user.getUserAccount().nextOrderId,
+              baseBefore: perpBase(user.getUserAccount(), config.marketIndex),
+            }
+          : null;
         const placed = await sendWithFreshPrice(c, async () => {
         const closeIx = await c.getPlaceAndTakePerpOrderIx(
           getMarketOrderParams({
             marketIndex: config.marketIndex,
-            direction: position.baseAssetAmount.isNeg() ? PositionDirection.LONG : PositionDirection.SHORT,
-            baseAssetAmount: position.baseAssetAmount.abs(),
+            direction,
+            baseAssetAmount: size,
             reduceOnly: true,
           }),
           undefined,
@@ -600,9 +690,9 @@ export function DriftProvider({ config, children }: { config: AppConfig; childre
         return [closeIx, settleIx];
         });
         // the server's fill transaction also settles the realized PnL for reduce-only orders
-        return config.pricePosting ? fillIfOpen(c, placed) : placed;
+        return intent ? confirmFill(c, placed, intent) : placed.txSig;
       }),
-    [run, requireClient, sendWithFreshPrice, fillIfOpen, config.marketIndex, config.pricePosting],
+    [run, requireClient, sendWithFreshPrice, confirmFill, config.marketIndex, config.pricePosting],
   );
 
   const user = client && hasAccount && client.hasUser() ? client.getUser() : null;
