@@ -402,3 +402,16 @@ Verified:
 - Devnet, production build: the smoke test passed in full. Two wallets opened a $1,000 long and a $1,000 short in the UI, the Positions table showed both, and its button closed them.
 - Three resting limit orders placed by script: Open Orders listed them, one row's Cancel and then Cancel All cleared them, and Order History showed all three as canceled.
 - History against chain data: a wallet's 21 fills give closed PnL that matches entry and exit (e.g. $999.39 in and $1,001.15 out give +$1.75), and the two orders the keeper cleared show as expired. On the three devnet accounts with settled funding, the payments add up exactly to each account's on-chain total (−$13.365843, −$1.348648, +$1.348648).
+
+## Payoff explainer: the cost of holding, and the order being entered
+
+The trade page's "Why SOL²" section showed SOL² against SOL before funding, which made SOL² look strictly better. It now compares a SOL² position after a holding period's funding with a 2x SOL position, which has the same exposure at first, and follows the order in the trade box.
+
+| File | Change | Why |
+|---|---|---|
+| `app/src/components/payoff-explainer.tsx` (new, the trade page's section) | A holding period (1 day, 1 week, 1 month). Two lines: SOL² after that period's carry, and 2x SOL, long or short as the trade box is set, in dollars once an amount is entered. A strip of SOL² minus 2x SOL (green ahead, red behind). The band where the carry outweighs the convexity, one standard deviation of SOL over the period. The order's liquidation point. A sentence with today's numbers | On a SOL move r, SOL² gains r² more than 2x SOL and pays σ²·t in carry, so it comes out ahead only on moves beyond σ·√t |
+| `app/src/lib/trade-form.tsx` (new), `app/src/components/trade-box.tsx`, `app/src/components/dashboard.tsx` | The trade box's side, amount and leverage live in a shared context | The explainer shows the order being entered |
+
+The landing page keeps its original chart (`payoff-chart.tsx`).
+
+Verified: the type check, lint and production build pass. In the browser, the three periods, long and short, dollars, the liquidation point, the hover readout and the table agree with the formulas (e.g. SOL +19.5% on a $1,000 long held a week: SOL² +$415.11, 2x SOL +$390.00). The devnet smoke test passed with the trade box on the shared state.
