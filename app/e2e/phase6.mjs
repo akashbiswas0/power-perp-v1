@@ -73,15 +73,26 @@ async function settle(page) {
   await page.waitForTimeout(4000);
 }
 
+// The trade box takes the collateral to commit and a leverage; the position is amount × leverage.
+// A notional on a given deposit: the leverage that fits (3% under the deposit, max 5x) and its amount.
+async function enterPosition(page, notional, collateral) {
+  const leverage = Math.min(5, Math.ceil((notional / (collateral * 0.97)) * 10) / 10);
+  await page.getByLabel("Amount (USDC)").fill((notional / leverage).toFixed(2));
+  const slider = page.getByRole("slider", { name: /leverage/i });
+  await slider.focus();
+  await slider.press("Home"); // 1.0x
+  for (let i = 0; i < Math.round((leverage - 1) * 10); i++) await slider.press("ArrowRight"); // 0.1x steps
+}
+
 async function open(page, name, side, size = SIZE, deposit = DEPOSIT) {
   await page.getByRole("button", { name: /Get 10,000 test USDC/ }).click();
   log(`${name}: ${await toast(page, "Received")}`);
-  await page.getByLabel("Amount").fill(deposit);
+  await page.getByLabel("Amount", { exact: true }).fill(deposit);
   await page.getByRole("button", { name: "Deposit USDC" }).click();
   log(`${name}: ${await toast(page, "Deposited")}`);
   await page.getByText("Free collateral").waitFor();
   if (side === "short") await page.getByRole("button", { name: "Short", exact: true }).click();
-  await page.getByLabel("Size (USD notional)").fill(size);
+  await enterPosition(page, Number(size), Number(deposit));
   const submit = page.getByRole("button", { name: new RegExp(`^${side === "long" ? "Long" : "Short"} \\$`) });
   await submit.waitFor();
   log(`${name}: estimate ${await text(page.getByLabel("Order estimate"))}`);

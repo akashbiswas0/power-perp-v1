@@ -29,20 +29,24 @@ export function TradeBox() {
   const loading = Boolean(wallet) && (status !== "ready" || hasAccount === null);
   const { setVisible } = useWalletModal();
   const [side, setSide] = useState<"long" | "short">("long");
-  const [sizeText, setSizeText] = useState("");
+  // The trader picks how much collateral to put behind the trade and a leverage; the position is
+  // amount × leverage. Moving the slider never rewrites the amount.
+  const [amountText, setAmountText] = useState("");
+  const [leverage, setLeverage] = useState(1);
 
   const maxLeverage = 1e4 / config.marginRatioInitial;
   const view = client ? marketView(client, config.marketIndex, nowSec) : null;
-  const collateral = user ? user.getTotalCollateral().toNumber() / 1e6 : 0;
-  const sizeUsd = parseUsd(sizeText);
+  const freeCollateral = user ? user.getFreeCollateral().toNumber() / 1e6 : 0;
+  const amount = parseUsd(amountText);
+  const sizeUsd = amount * leverage;
   const preview =
-    client && view && sizeText !== ""
+    client && view && amountText !== ""
       ? previewTrade(client, user, config.marketIndex, view, side, sizeUsd, config.marginRatioInitial, nowSec)
       : null;
-  const leverage = collateral > 0 && sizeUsd > 0 ? Math.min(maxLeverage, sizeUsd / collateral) : 0;
-  const invalidInput = sizeText !== "" && !(sizeUsd >= 0);
+  const invalidInput = amountText !== "" && !(amount >= 0);
+  const overFree = Boolean(user) && amount > freeCollateral + 0.005;
   const busy = pending === "trade";
-  const canSubmit = Boolean(preview && !preview.error && preview.contracts > 0 && !busy);
+  const canSubmit = Boolean(preview && !preview.error && preview.contracts > 0 && !busy && !overFree);
   const notional = preview ? preview.contracts * (preview.entry ?? view?.index ?? 0) : 0;
   const sideLabel = side === "long" ? "Long" : "Short";
 
@@ -51,13 +55,15 @@ export function TradeBox() {
     if (!wallet) return setVisible(true);
     if (!canSubmit || !preview) return;
     const label = `${sideLabel} ${formatNumber(notional, { type: "fiat_value", context: "detailed" }).display} of SOL²`;
-    if (await trade(side, preview.base, label)) setSizeText("");
+    if (await trade(side, preview.base, label)) setAmountText("");
   }
 
   let blocker: string | null = null;
   if (!wallet) blocker = null;
   else if (hasAccount === false) blocker = "Deposit USDC below to open your account first.";
-  else if (invalidInput) blocker = "Enter the size as a number, e.g. 1000.";
+  else if (invalidInput) blocker = "Enter the amount as a number, e.g. 100.";
+  else if (overFree)
+    blocker = `That's more than your free collateral (${formatNumber(freeCollateral, { type: "stable_value", context: "detailed" }).display}). Deposit more or lower the amount.`;
   else if (preview?.error) blocker = preview.error;
 
   return (
@@ -91,39 +97,33 @@ export function TradeBox() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="trade-size">Size (USD notional)</Label>
+            <Label htmlFor="trade-amount">Amount (USDC)</Label>
             <div className="relative">
               <Input
-                id="trade-size"
-                name="size"
+                id="trade-amount"
+                name="amount"
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="1000"
-                value={sizeText}
-                onChange={(e) => setSizeText(e.target.value)}
-                aria-invalid={invalidInput || Boolean(preview?.error) || undefined}
-                aria-describedby="trade-size-help"
-                className="h-10 pr-12 font-mono tabular-nums"
+                placeholder="100"
+                value={amountText}
+                onChange={(e) => setAmountText(e.target.value)}
+                aria-invalid={invalidInput || overFree || Boolean(preview?.error) || undefined}
+                aria-describedby="trade-amount-help"
+                className="h-10 pr-14 font-mono tabular-nums"
               />
               <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
-                USD
+                USDC
               </span>
             </div>
-            <p id="trade-size-help" className="text-xs text-muted-foreground">
-              {preview && preview.contracts > 0 ? (
+            <p id="trade-amount-help" className="text-xs text-muted-foreground">
+              Collateral behind this trade
+              {user && (
                 <>
-                  ≈ <Num value={preview.contracts} type="token_amount" context="detailed" tokenPriceUsd={view?.index} /> contracts
-                  {user && (
-                    <>
-                      {" · max "}
-                      <Num value={preview.maxNotional} type="fiat_value" context="detailed" />
-                    </>
-                  )}
+                  {" · free "}
+                  <Num value={freeCollateral} type="stable_value" context="detailed" />
                 </>
-              ) : (
-                "1 contract = 1 unit of the SOL² index"
               )}
             </p>
           </div>
@@ -131,28 +131,40 @@ export function TradeBox() {
           <div className="space-y-2">
             <div className="flex items-baseline justify-between">
               <Label id="trade-leverage-label">Leverage</Label>
-              <span className="font-mono text-sm tabular-nums">
-                {formatNumber(leverage, { type: "ratio" }).display}
-              </span>
+              <span className="font-mono text-sm tabular-nums">{formatNumber(leverage, { type: "ratio" }).display}</span>
             </div>
             <Slider
-              min={0}
+              min={1}
               max={maxLeverage}
               step={0.1}
               value={[leverage]}
-              disabled={!user || collateral <= 0}
               thumbLabel="Leverage"
               valueText={(v) => `${v.toFixed(1)}x leverage`}
-              onValueChange={(v) => {
-                const lev = Array.isArray(v) ? v[0] : v;
-                setSizeText(lev > 0 ? (lev * collateral).toFixed(2) : "");
-              }}
+              onValueChange={(v) => setLeverage(Math.round((Array.isArray(v) ? v[0] : v) * 10) / 10)}
               className="py-2"
             />
             <p className="text-xs text-muted-foreground">
-              Size ÷ collateral ({formatNumber(collateral, { type: "stable_value", context: "detailed" }).display}). Max{" "}
-              {maxLeverage}x (20% initial margin).
+              Position size = amount × leverage. Max {maxLeverage}x (20% initial margin).
             </p>
+          </div>
+
+          <div className="flex items-baseline justify-between gap-4 text-sm" aria-live="polite">
+            <span className="text-muted-foreground">Position size</span>
+            <span className="text-right font-mono tabular-nums">
+              {amountText !== "" && !invalidInput ? (
+                <>
+                  <Num value={sizeUsd} type="fiat_value" context="detailed" />
+                  {preview && preview.contracts > 0 && (
+                    <span className="text-xs text-muted-foreground">
+                      {" "}
+                      (<Num value={preview.contracts} type="token_amount" context="detailed" tokenPriceUsd={view?.index} /> contracts)
+                    </span>
+                  )}
+                </>
+              ) : (
+                <Num value={null} type="fiat_value" context="detailed" />
+              )}
+            </span>
           </div>
 
           <dl className="space-y-1.5 rounded-lg border border-border p-3 text-xs" aria-label="Order estimate">
@@ -171,7 +183,7 @@ export function TradeBox() {
             <Row label="Initial margin">
               <Num value={preview?.entry ? preview.margin : null} type="fiat_value" context="detailed" />
             </Row>
-            <Row label="Liquidation price">
+            <Row label="Liquidation price (account)">
               <Num value={preview?.liqPrice} type="token_price" context="detailed" />
               {preview?.liqPrice ? (
                 <span className="text-muted-foreground">
@@ -211,12 +223,15 @@ export function TradeBox() {
             ) : preview && preview.contracts > 0 ? (
               `${sideLabel} ${formatNumber(notional, { type: "fiat_value", context: "detailed" }).display}`
             ) : (
-              `Enter a size to ${side === "long" ? "go long" : "go short"}`
+              `Enter an amount to ${side === "long" ? "go long" : "go short"}`
             )}
           </Button>
           <p className="text-xs text-muted-foreground">
-            Market order filled at once against Drift&apos;s AMM (place-and-take).
-            {config.pricePosting ? " Each order carries its own fresh Pyth price, in the same transaction." : ""}
+            Margin is shared across your account: a losing position can draw on all your collateral, not just
+            this amount. Market order against the AMM.
+            {config.pricePosting
+              ? " Each order carries a fresh Pyth price; if a newer one lands first, the server fills it a few seconds later."
+              : ""}
           </p>
         </form>
       </CardContent>

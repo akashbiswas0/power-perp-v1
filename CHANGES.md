@@ -328,3 +328,15 @@ On devnet the shared Pyth SOL/USD feed is now updated about once a second by man
 | `tests/powerPerpFill.ts` (new) | Bankrun: an order placed without a fresh price rests; a keeper's fill a slot later fills it at the AMM's price; reduce-only close and PnL settle; an unfilled order expires after 60 s | |
 
 Verified on the rehearsal validator with the feed updated about every second: the two-tab browser test with a 6-second approval delay on every signature passed (3 of 4 orders were filled by the server), and with instant approvals all 4 filled in the trader's own transaction.
+
+## Trade box: amount × leverage
+
+The leverage slider used to rewrite the size box with leverage × the account's whole collateral, so typing 100 and choosing 2x gave a $15,840 order on a $7,920 account. The box is now **Amount (USDC)**, the collateral behind the trade, and the slider picks a leverage from 1x to 5x without touching it; the position size (amount × leverage) is shown, and the order is sent the same way as before.
+
+| File | Change | Why |
+|---|---|---|
+| `app/src/components/trade-box.tsx` | Amount input, leverage state (default 1x), "Position size" row; an amount above free collateral is refused with a message; the liquidation price is labeled for the account, and a note says margin is shared across the account | 100 USDC at 2x is a $200 position, as a trader expects |
+| `app/e2e/ui-smoke.mjs`, `app/e2e/phase6.mjs` | Enter positions as amount + leverage (`enterPosition`); the deposit field is found by its exact label | The same $1,000-on-$333 trades as before |
+| `app/eslint.config.mjs` | Ignore `.next-preview/` | `yarn lint` failed on that build output |
+
+Verified on devnet with the local build: 100 USDC at 2x showed "Position size $200.00 (0.0535 contracts)" with the amount still 100, opened a $200 long, closed and withdrew; the two-tab flow with 6-second approvals passed all 12 steps (2 of 4 orders filled by the server).
