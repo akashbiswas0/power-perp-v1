@@ -67,6 +67,9 @@ async function connect(browser, name, keypairPath) {
 
 const card = (page, heading) =>
   page.locator('[data-slot="card"]', { has: page.getByRole("heading", { name: heading }) });
+// the account panel's Positions table, and the close action its position row has
+const positions = (page) => page.getByRole("table", { name: "Positions" });
+const closeButton = (page) => page.getByRole("button", { name: "Close position at market" });
 
 async function settle(page) {
   // let the client's pollers refresh market, account and chart data before a screenshot
@@ -98,7 +101,7 @@ async function open(page, name, side, size = SIZE, deposit = DEPOSIT) {
   log(`${name}: estimate ${await text(page.getByLabel("Order estimate"))}`);
   await submit.click();
   log(`${name}: ${await toast(page, "filled")}`);
-  await page.getByText("Unrealized PnL").waitFor();
+  await closeButton(page).waitFor();
   await failIfErrorToast(page);
 }
 
@@ -109,22 +112,21 @@ try {
     await open(page, "C", "long", process.env.E2E_IMBALANCE_SIZE ?? "10000", process.env.E2E_IMBALANCE_DEPOSIT ?? "3400");
     await settle(page);
     await page.screenshot({ path: path.join(OUT, "e2e-c-open.png"), fullPage: true });
-    log(`C open: ${(await text(card(page, "Position"))).slice(0, 320)}`);
+    log(`C open: ${(await text(positions(page))).slice(0, 320)}`);
     log("OK");
     await browser.close();
     process.exit(0);
   }
   if (step === "close" && KEYPAIRS[2]) {
     const page = await connect(browser, "C", KEYPAIRS[2]);
-    const hasPosition = await page
-      .getByText("Unrealized PnL")
+    const hasPosition = await closeButton(page)
       .waitFor({ timeout: 30_000 })
       .then(() => true)
       .catch(() => false);
     if (hasPosition) {
-      await page.getByRole("button", { name: "Close position" }).click();
+      await closeButton(page).click();
       log(`C: ${await toast(page, "Position closed")}`);
-      await page.getByText("No open position").waitFor();
+      await page.getByText("No open positions yet").waitFor();
       await failIfErrorToast(page);
     } else log("C: no open position");
   }
@@ -133,15 +135,15 @@ try {
   for (const [i, [name, side]] of sides.entries()) {
     const page = await connect(browser, name, KEYPAIRS[i]);
     if (step === "open") await open(page, name, side);
-    if (step !== "close") await page.getByText("Unrealized PnL").waitFor({ timeout: 60_000 });
+    if (step !== "close") await closeButton(page).waitFor({ timeout: 60_000 });
     pages.push([name, page]);
   }
   if (step === "close") {
     for (const [name, page] of pages) {
-      await page.getByText("Unrealized PnL").waitFor({ timeout: 60_000 });
-      await page.getByRole("button", { name: "Close position" }).click();
+      await closeButton(page).waitFor({ timeout: 60_000 });
+      await closeButton(page).click();
       log(`${name}: ${await toast(page, "Position closed")}`);
-      await page.getByText("No open position").waitFor();
+      await page.getByText("No open positions yet").waitFor();
       await failIfErrorToast(page);
     }
   }
@@ -150,7 +152,7 @@ try {
     await settle(page);
     const file = path.join(OUT, `e2e-${name.toLowerCase()}-${shotLabel}.png`);
     await page.screenshot({ path: file, fullPage: true });
-    const summary = step === "close" ? await text(card(page, "Account")) : await text(card(page, "Position"));
+    const summary = step === "close" ? await text(card(page, "Account")) : await text(positions(page));
     log(`${name} ${shotLabel}: ${summary.slice(0, 320)}`);
     log(`${name}: screenshot ${path.relative(process.cwd(), file)}`);
   }

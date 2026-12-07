@@ -67,13 +67,13 @@ async function fundAndTrade(page, name, side) {
   log(`${name}: estimate ${estimate}`);
   await submit.click();
   log(`${name}: ${await toast(page, "filled")}`);
-  await page.getByText("Unrealized PnL").waitFor();
+  await page.getByRole("button", { name: "Close position at market" }).waitFor();
   await failIfErrorToast(page);
 }
 
 async function positionSummary(page) {
-  const card = page.locator('[data-slot="card"]', { has: page.getByRole("heading", { name: "Position" }) });
-  return (await card.innerText()).replace(/\s+/g, " ").slice(0, 400);
+  const table = page.getByRole("table", { name: "Positions" });
+  return (await table.innerText()).replace(/\s+/g, " ").slice(0, 400);
 }
 
 // The trade box takes the collateral to commit and a leverage; the position is amount × leverage.
@@ -102,7 +102,7 @@ try {
   await a.page.screenshot({ path: path.join(OUT, "02-long-open-desktop.png"), fullPage: true });
 
   // chart hover tooltip
-  const chart = a.page.getByRole("group", { name: /SOL² index and mark price chart/ });
+  const chart = a.page.getByRole("img", { name: /SOL² index candles/ });
   const box = await chart.boundingBox();
   if (box) {
     await a.page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4);
@@ -119,9 +119,9 @@ try {
   await a.page.setViewportSize({ width: 1280, height: 1000 });
 
   for (const [name, t] of [["A", a], ["B", b]]) {
-    await t.page.getByRole("button", { name: "Close position" }).click();
+    await t.page.getByRole("button", { name: "Close position at market" }).click();
     log(`${name}: ${await toast(t.page, "Position closed")}`);
-    await t.page.getByText("No open position").waitFor();
+    await t.page.getByText("No open positions yet").waitFor();
     await failIfErrorToast(t.page);
   }
   await a.page.waitForTimeout(1500);
