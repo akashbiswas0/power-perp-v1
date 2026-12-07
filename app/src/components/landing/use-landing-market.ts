@@ -21,10 +21,16 @@ export type LandingMarket =
       change: number | null;
       /** length of that window, hours */
       windowHours: number;
+      /** time of the newest sample, unix ms */
+      asOf: number;
+      /** true when the last refresh failed or its newest sample is old: the numbers aren't live */
+      stale: boolean;
     };
 
 const POINTS = 96;
 const REFRESH_MS = 30_000;
+// the server samples every 10 s; a newest sample older than this means its sampler has stopped
+const STALE_AFTER_MS = 2 * 60_000;
 const LOADING: LandingMarket = { status: "loading" };
 
 let state: LandingMarket = LOADING;
@@ -58,10 +64,13 @@ async function load() {
       points,
       change: windowHours >= 0.5 ? last.index / first.index - 1 : null,
       windowHours,
+      asOf: last.t,
+      stale: Date.now() - last.t > STALE_AFTER_MS,
     });
   } catch {
-    // keep showing the last good data if we have it
+    // keep showing the last good data if we have it, marked as not live
     if (state.status !== "ready") set({ status: "error" });
+    else set({ ...state, stale: true });
   }
 }
 
@@ -83,6 +92,11 @@ function subscribe(listener: () => void) {
 export function retryLandingMarket() {
   set(LOADING);
   void load();
+}
+
+/** "14:05", the newest sample's local time, for a price that isn't live. */
+export function asOfTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 export function useLandingMarket(): LandingMarket {

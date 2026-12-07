@@ -1,7 +1,7 @@
 "use client";
 
 import { Num } from "@/components/num";
-import { retryLandingMarket, useLandingMarket } from "@/components/landing/use-landing-market";
+import { asOfTime, retryLandingMarket, useLandingMarket } from "@/components/landing/use-landing-market";
 import type { HistoryPoint } from "@/lib/types";
 
 const STATS = [
@@ -78,7 +78,8 @@ export function LivePanel() {
 
       <div className="relative px-6 pt-10 pb-8 md:px-10 md:pt-14 md:pb-12">
         <p id="live-index-label" className="text-sm text-paper/85">
-          <span aria-hidden="true">/ </span>SOL² index · live on devnet
+          <span aria-hidden="true">/ </span>SOL² index ·{" "}
+          {m.status === "ready" && m.stale ? `as of ${asOfTime(m.asOf)} on devnet, updating…` : "live on devnet"}
         </p>
 
         <div className="mt-3 min-h-36" aria-live="polite">

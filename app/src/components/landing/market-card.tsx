@@ -2,7 +2,7 @@
 
 import { Num } from "@/components/num";
 import { BrandMark } from "@/components/landing/brand";
-import { useLandingMarket } from "@/components/landing/use-landing-market";
+import { asOfTime, useLandingMarket } from "@/components/landing/use-landing-market";
 
 /** A tilted ticket for the one market, with the live index. Decorative tilt only; the numbers are real. */
 export function MarketCard() {
@@ -35,10 +35,14 @@ export function MarketCard() {
             <span className="h-4 w-24 animate-pulse bg-mist motion-reduce:animate-none" aria-label="Loading the live price" />
           )}
         </div>
-        <p className="flex items-center gap-2 text-xs text-ink-soft">
-          <span aria-hidden="true" className="live-square size-2 bg-mint" />
-          Live on devnet
-        </p>
+        {m.status === "ready" && m.stale ? (
+          <p className="text-xs text-ink-soft">Price as of {asOfTime(m.asOf)} · updating…</p>
+        ) : (
+          <p className="flex items-center gap-2 text-xs text-ink-soft">
+            <span aria-hidden="true" className="live-square size-2 bg-mint" />
+            Live on devnet
+          </p>
+        )}
       </div>
     </div>
   );

@@ -208,11 +208,14 @@ export function PriceChart() {
   // Move the forming candle with Pyth's live price every 2 s (the oracle's own feed).
   useEffect(() => {
     if (!ready) return;
+    // A reply that lands after an interval switch belongs to the old interval's candles: drop it.
+    let stopped = false;
     const id = setInterval(async () => {
       if (document.visibilityState === "hidden" || !formingRef.current) return;
       try {
         const res = await fetch("/api/live", { cache: "no-store" });
         const body = (await res.json()) as { t?: number; index?: number; error?: string };
+        if (stopped) return;
         if (!res.ok || !body.t || !body.index) throw new Error(body.error ?? `HTTP ${res.status}`);
         const price = body.index;
         const bucket = Math.floor(body.t / 1000 / seconds) * seconds;
@@ -227,10 +230,13 @@ export function PriceChart() {
         }
         setLive("live");
       } catch {
-        setLive("retrying");
+        if (!stopped) setLive("retrying");
       }
     }, LIVE_MS);
-    return () => clearInterval(id);
+    return () => {
+      stopped = true;
+      clearInterval(id);
+    };
   }, [ready, seconds]);
 
   // The AMM's on-chain mark as a blue dashed line on the price axis.
