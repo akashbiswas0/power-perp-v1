@@ -444,4 +444,16 @@ The product is now called Quadro; the logo, the x² mark, is unchanged. The mark
 | `README.md`, `app/README.md`, `app/brand.md` | The project's name in the docs |
 | `app/public/landing/quadro-trade.png` (replaces `trade-screen.png`), `docs/img/ui-devnet.png` | Screenshots of the trading screen with the new name |
 
-Kept as they were, because changing them would break links or saved browser state without anyone seeing the difference: the Vercel project and its address (sol2-perp), the app's package name, and the dev wallet's storage key.
+Kept as they were, because changing them would break saved browser state without anyone seeing the difference: the Vercel project's name (sol2-perp), the app's package name, and the dev wallet's storage key. The site's address moved to https://quadro-perp.vercel.app.
+
+## Phantom only
+
+The connect button offers one wallet, Phantom. Solflare is gone, and so are the other Solana wallets the wallet library used to list on its own when a browser had them installed (Backpack and others).
+
+| File | Change | Why |
+|---|---|---|
+| `app/src/components/providers.tsx` | Only the Phantom adapter, plus the test-only dev wallet when the server enables it (`DEV_WALLET=1`). A wrapper narrows the wallet context, which the connect popup and the app read, to those wallets, and drops a remembered connection to any other wallet | The wallet library adds every installed Wallet Standard wallet and has no option to turn that off |
+| `app/package.json`, `app/yarn.lock` | `@solana/wallet-adapter-solflare` removed | No longer used |
+
+Verified: with two other wallets present in the browser (registered the way installed extensions register), the connect popup lists only Phantom, and Phantom plus the dev wallet with `DEV_WALLET=1`; the live site's old setup listed all three under the same test. The devnet smoke test passed: two dev wallets connected, deposited, opened a $1,000 long and a $1,000 short, and closed them.
+

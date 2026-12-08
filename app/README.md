@@ -28,7 +28,7 @@ yarn build && yarn start -p 3417                  # or: yarn dev -p 3417; app at
 
 ## Hosting on Vercel
 
-The app runs on Vercel as the project `sol2-perp`, live at https://sol2-perp.vercel.app: the landing page at `/` and the trading app at `/trade`, on devnet.
+The app runs on Vercel as the project `sol2-perp`, live at https://quadro-perp.vercel.app: the landing page at `/` and the trading app at `/trade`, on devnet.
 
 - **Project settings:** root directory `app`, Node.js 24.x, and files outside the root directory included, since the app links `../sdk`.
 - **Build:** `app/vercel.json` builds the SDK before installing the app. On Vercel, `next.config.ts` traces files from the repo root, so the linked SDK ships with the server functions.
