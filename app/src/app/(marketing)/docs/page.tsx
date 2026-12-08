@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { display, Eyebrow, focusRing, PrimaryLink, REPO_URL } from "@/components/landing/brand";
 import { DocsNav } from "@/components/landing/docs-nav";
+import { Mermaid } from "@/components/landing/mermaid";
 import { SiteFooter } from "@/components/landing/sections";
 import { SiteHeader } from "@/components/landing/site-header";
 import { cn } from "@/lib/utils";
@@ -21,10 +22,96 @@ const SECTIONS = [
   { id: "orders", title: "Orders and fills" },
   { id: "margin", title: "Margin and liquidation" },
   { id: "screen", title: "The trading screen" },
+  { id: "architecture", title: "Architecture" },
   { id: "contracts", title: "Network and contracts" },
 ];
 
 const PROGRAM_ID = "7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX";
+
+const COMPONENTS = `flowchart TB
+  accTitle: Quadro's components
+  accDescr: The trading app in the browser builds transactions with the protocol SDK and signs them in Phantom. Next.js server routes on Vercel fetch Pyth prices, fill late orders, run the faucet and serve chart data, using Pyth Hermes, Coinbase and Helius. On Solana devnet the Quadro program holds the SOL² market, the USDC market and user accounts, and reads Pyth's SOL/USD feed squared. Keepers on AWS post prices, settle funding and liquidate.
+
+  subgraph browser["Browser"]
+    direction LR
+    app["Quadro app<br/>/ · /docs · /trade"]
+    sdk["Protocol SDK<br/>builds transactions"]
+    phantom["Phantom<br/>signs"]
+  end
+
+  subgraph vercel["Vercel · Next.js server routes"]
+    direction LR
+    price["/api/price<br/>a fresh Pyth update"]
+    fill["/api/fill<br/>late fills"]
+    faucet["/api/faucet<br/>test USDC"]
+    rpc["/api/rpc<br/>sends transactions"]
+    reads["/api/live · history<br/>candles · account-history"]
+  end
+
+  subgraph providers["Data providers"]
+    direction LR
+    hermes["Pyth Hermes<br/>SOL/USD prices"]
+    coinbase["Coinbase<br/>SOL-USD candles"]
+    helius["Helius<br/>devnet RPC"]
+  end
+
+  subgraph devnet["Solana devnet"]
+    direction LR
+    program["Quadro program<br/>Drift v2 fork"]
+    perp["SOL²-PERP<br/>AMM · funding"]
+    spot["USDC market<br/>collateral vault"]
+    users["User accounts"]
+    oracle["Pyth SOL/USD feed<br/>read squared"]
+  end
+
+  subgraph aws["AWS EC2 · keepers"]
+    direction LR
+    crank["Funding crank<br/>every 45 s"]
+    liq["Liquidator<br/>every 15 s"]
+  end
+
+  app --> sdk --> phantom
+  browser -- API calls --> vercel
+  browser -. reads the chain .-> helius
+  vercel -- prices --> hermes
+  vercel -- candles --> coinbase
+  vercel -- transactions --> helius
+  helius --> program
+  program --- perp & spot & users
+  oracle -. read squared .-> program
+  crank -- posts prices --> oracle
+  crank -- funding --> program
+  liq -- liquidations --> program`;
+
+const ORDER = `sequenceDiagram
+  accTitle: The life of an order
+  accDescr: The app asks the server for a fresh Pyth price, Phantom signs one transaction that posts the price and places the order, and the program fills it against the AMM. If a newer price landed first, the server fills the order a few seconds later.
+
+  actor T as Trader
+  participant A as Quadro app
+  participant W as Phantom
+  participant P as /api/price
+  participant H as Pyth Hermes
+  participant Q as Quadro program
+  participant F as /api/fill
+
+  T->>A: Long $1,000 at 2×
+  A->>P: a price for this order
+  P->>H: latest SOL/USD
+  P-->>A: Pyth update instruction
+  A->>W: sign: post price + place order
+  W-->>A: signed
+  A->>Q: one transaction
+  alt its price is the newest on-chain
+    Q-->>A: filled against the AMM at once
+  else a newer price landed first
+    A->>F: fill this order
+    loop every 2 s, up to 25 s
+      F->>Q: fresh price + fill
+    end
+    Q-->>F: filled
+    F-->>A: what the fill did
+  end`;
 
 const pct = (v: number, decimals = 0) => {
   const r = Number((v * 100).toFixed(decimals));
@@ -210,7 +297,20 @@ export default function DocsPage() {
               </ul>
             </Section>
 
-            <Section id="contracts" n={9}>
+            <Section id="architecture" n={9}>
+              <P>
+                Three places run code: the browser, Next.js server routes on Vercel, and two keepers on AWS. All three talk
+                to one program on Solana devnet.
+              </P>
+              <Mermaid chart={COMPONENTS} label="Quadro's components and how they connect" />
+              <P>
+                An order is one transaction with its own price. When the chain already has a newer price, the server
+                finishes the fill.
+              </P>
+              <Mermaid chart={ORDER} label="The life of an order, from the trade box to the fill" />
+            </Section>
+
+            <Section id="contracts" n={10}>
               <dl className="divide-y divide-chalk/10 border-y border-chalk/10">
                 {[
                   ["Network", "Solana devnet, with test USDC"],
