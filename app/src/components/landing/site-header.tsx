@@ -5,39 +5,41 @@ import { cn } from "@/lib/utils";
 
 const NAV = [
   { label: "Payoff", href: "#payoff" },
-  { label: "How it works", href: "#how-it-works" },
+  { label: "Carry", href: "#carry" },
+  { label: "How it works", href: "#engine" },
   { label: "Market", href: "#market" },
   { label: "Docs", href: REPO_URL, external: true },
 ];
 
 export function SiteHeader() {
   return (
-    <header className="border-b border-rule">
+    <header className="sticky top-0 z-40 border-b border-chalk/10 bg-night/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-4 md:px-8">
-        <Link href="/" aria-label="SOL² Perp home" className={cn("inline-flex h-10 items-center text-ink", focusRing)}>
-          <Wordmark />
-        </Link>
-        {/* In-page section links; on phones the page is one scroll, so only the app link stays. */}
-        <nav aria-label="Sections" className="hidden items-center gap-7 md:flex">
-          {NAV.map((item) => (
-            <a
-              key={item.label}
-              href={item.href}
-              {...(item.external ? { target: "_blank", rel: "noreferrer" } : {})}
-              className={cn(
-                "inline-flex h-10 items-center text-sm text-ink-soft transition-colors duration-100 hover:text-ink",
-                focusRing,
-              )}
-            >
-              <span aria-hidden="true" className="mr-1 text-rule">
-                /
-              </span>
-              {item.label}
-              {item.external && <ArrowUpRight aria-hidden="true" className="ml-0.5 size-3.5" />}
-            </a>
-          ))}
-        </nav>
-        <PrimaryLink href="/trade">Launch app</PrimaryLink>
+        <div className="flex items-center gap-8">
+          <Link href="/" aria-label="SOL² Perp home" className={cn("inline-flex h-10 items-center text-chalk", focusRing)}>
+            <Wordmark />
+          </Link>
+          {/* In-page section links; on phones the page is one scroll, so only the app link stays. */}
+          <nav aria-label="Sections" className="hidden items-center gap-6 border-l border-chalk/10 pl-8 md:flex">
+            {NAV.map((item) => (
+              <a
+                key={item.label}
+                href={item.href}
+                {...(item.external ? { target: "_blank", rel: "noreferrer" } : {})}
+                className={cn(
+                  "inline-flex h-10 items-center text-sm text-chalk/70 transition-colors duration-150 hover:text-chalk",
+                  focusRing,
+                )}
+              >
+                {item.label}
+                {item.external && <ArrowUpRight aria-hidden="true" className="ml-0.5 size-3.5" />}
+              </a>
+            ))}
+          </nav>
+        </div>
+        <PrimaryLink href="/trade" className="h-9 px-4">
+          Launch app
+        </PrimaryLink>
       </div>
     </header>
   );

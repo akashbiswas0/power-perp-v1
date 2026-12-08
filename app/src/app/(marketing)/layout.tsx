@@ -12,11 +12,11 @@ export const metadata: Metadata = {
     "A perpetual future on SOL², the square of the SOL/USD price: SOL +10% is SOL² +21%. Live on Solana devnet.",
 };
 
-// The landing page's own root layout: light, unlike the trading app at /trade.
+// The landing page's own root layout: dark, with its own warmer palette (see .landing in globals.css).
 export default function MarketingLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`landing ${sans.variable} ${mono.variable}`}>
-      <body className="bg-paper font-sans text-ink antialiased">{children}</body>
+      <body className="bg-night font-sans text-chalk antialiased">{children}</body>
     </html>
   );
 }
