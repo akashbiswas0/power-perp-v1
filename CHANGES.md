@@ -481,3 +481,14 @@ The trading screen lost its explanations: the chart's caption and table view, th
 
 Verified: the type check, lint and production build pass. In the browser: the docs at desktop width with the table of contents following the scroll, and the trading screen with a dev wallet connected (Open Orders' message, no explainer, the new footer). The devnet smoke test passed.
 
+## Docs: architecture diagrams
+
+The docs page has an Architecture section with two Mermaid diagrams, drawn in the docs' colors.
+
+| File | Change |
+|---|---|
+| `app/src/app/(marketing)/docs/page.tsx` | The components: the browser (the app, the protocol SDK, Phantom), the Next.js server routes on Vercel, the data providers (Pyth Hermes, Coinbase, Helius), the program and its accounts on Solana devnet, and the keepers on AWS. The life of an order: the price request, one signed transaction, and the server's late fill when a newer price landed first |
+| `app/src/components/landing/mermaid.tsx` (new), `app/package.json`, `app/yarn.lock` | Draws a diagram in the browser with Mermaid 12, loaded only on pages that use it; until it is drawn, or if drawing fails, the diagram's source shows instead |
+
+Verified: the type check, lint and production build pass; both diagrams draw on the docs page with no errors.
+
