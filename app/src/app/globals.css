@@ -287,3 +287,40 @@ html.landing {
     scroll-behavior: smooth;
   }
 }
+
+/* The hero's dot-matrix mark: dots grow in along the diagonal, then a slow shimmer travels through them;
+   the typed line's caret blinks. All of it only when reduced motion is off. */
+.dot-in {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dot-in {
+    animation:
+      dot-in 0.9s cubic-bezier(0.19, 1, 0.22, 1) var(--d) backwards,
+      dot-shimmer 5s ease-in-out calc(var(--d) + 1.4s) infinite;
+  }
+  .caret {
+    animation: caret 1s steps(1) infinite;
+  }
+}
+@keyframes dot-in {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+}
+@keyframes dot-shimmer {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}

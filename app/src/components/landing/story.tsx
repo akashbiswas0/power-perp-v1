@@ -3,6 +3,7 @@
 import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { display, Eyebrow, focusRing, PrimaryLink } from "@/components/landing/brand";
+import { CurvePanel } from "@/components/landing/curve-panel";
 import { useScrollSpy } from "@/components/landing/use-scroll-spy";
 import { squaredReturn } from "@/lib/funding";
 import { cn } from "@/lib/utils";
@@ -24,15 +25,18 @@ export function Story() {
   const { activeId, follow } = useScrollSpy(CHAPTERS.map((c) => c.id));
   return (
     <section aria-labelledby="story-title" className="mx-auto max-w-7xl px-4 md:px-8">
-      <div className="border-t border-chalk/10 pt-24 md:pt-32">
-        <h2 id="story-title" className={cn(display, "max-w-5xl text-4xl md:text-6xl")}>
+      <div className="grid items-center gap-12 border-t border-chalk/10 pt-24 md:pt-32 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-12 lg:gap-10 lg:py-16">
+        <h2 id="story-title" className={cn(display, "text-4xl md:text-5xl lg:col-span-5")}>
           <span className="text-chalk/45">Leverage doubles SOL both ways.</span>{" "}
           <span className="mt-4 block">SOL² bends the line.</span>
         </h2>
+        <div className="lg:col-span-7">
+          <CurvePanel />
+        </div>
       </div>
 
       <div className="grid gap-16 pt-20 pb-24 md:pt-28 lg:grid-cols-12 lg:gap-10">
-        <div className="space-y-28 md:space-y-36 lg:col-span-8">
+        <div className="space-y-28 md:space-y-36 lg:col-span-8 lg:space-y-0">
           <Payoff />
           <Carry />
           <Engine />
@@ -87,9 +91,10 @@ export function Story() {
 
 function Chapter({ id, n, title, children }: { id: string; n: string; title: string; children: ReactNode }) {
   // A followed link lands the chapter at 80 px (the page's scroll padding, under the header) + 32 px =
-  // 112 px from the top: level with the sticky index (top-28).
+  // 112 px from the top: level with the sticky index (top-28). On desktop each chapter is at least the rest of
+  // the screen tall, so the next one starts below the bottom edge: one chapter in view at a time.
   return (
-    <article id={id} aria-labelledby={`${id}-title`} className="scroll-mt-8">
+    <article id={id} aria-labelledby={`${id}-title`} className="scroll-mt-8 lg:min-h-[calc(100svh-7rem)] lg:pb-24">
       <Eyebrow>
         {n} · {CHAPTERS.find((c) => c.id === id)?.title}
       </Eyebrow>

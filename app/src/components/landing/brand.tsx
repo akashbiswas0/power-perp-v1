@@ -42,13 +42,14 @@ export function PrimaryLink({ href, children, className }: { href: string; child
   );
 }
 
-/** The quiet button: a hairline outline. */
+/** The quiet button: a hairline outline with a small notch in its top-left corner. */
 export function SecondaryLink({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
   return (
     <a
       href={href}
       className={cn(
-        "inline-flex h-11 items-center gap-2 border border-chalk/20 px-5 text-sm text-chalk transition-colors duration-150 hover:border-chalk/40 hover:bg-chalk/5",
+        "relative inline-flex h-11 items-center gap-2 border border-chalk/25 px-5 text-sm text-chalk transition-colors duration-150 hover:border-chalk/50 hover:bg-chalk/5",
+        "before:absolute before:-top-px before:-left-px before:size-2.5 before:bg-chalk/70 before:[clip-path:polygon(0_0,100%_0,0_100%)]",
         focusRing,
         className,
       )}
