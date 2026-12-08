@@ -1,4 +1,4 @@
-# Brand — SOL² Perp
+# Brand — Quadro
 
 _Status: deferred_
 

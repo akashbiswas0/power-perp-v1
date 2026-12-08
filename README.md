@@ -1,4 +1,4 @@
-# SOL² Power Perp
+# Quadro
 
 A perpetual future on SOL², the square of the SOL/USD price, live on Solana devnet.
 
@@ -6,7 +6,7 @@ A perpetual future on SOL², the square of the SOL/USD price, live on Solana dev
 
 A long position gains about twice SOL's move on small moves, and more on large rallies: SOL +10% means SOL² +21%, and SOL −10% means SOL² −19%. Longs pay for that convexity through funding: SOL's variance, measured on-chain from the oracle, about 49% a year at 70% volatility. Funding also charges the mark–index premium, which keeps the mark anchored to the squared index.
 
-![SOL² Perp trading UI on devnet](docs/img/ui-devnet.png)
+![Quadro trading UI on devnet](docs/img/ui-devnet.png)
 
 ## How it works
 

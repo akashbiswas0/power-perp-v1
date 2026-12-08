@@ -432,3 +432,16 @@ The landing page moved from a light editorial layout to a dark one built around 
 
 Verified: the type check, lint and production build pass. In the browser at 1440 and 390 px wide: the live index loads, the curve's readout matches the formulas by pointer and by keyboard (SOL +15%: SOL² +32.2%, 2x SOL +30.0%, edge 2.3%), the index's links jump to their chapters and it follows the scroll, and the page logs no errors.
 
+
+## Renamed to Quadro
+
+The product is now called Quadro; the logo, the x² mark, is unchanged. The market keeps its name, SOL²-PERP.
+
+| File | Change |
+|---|---|
+| `app/src/components/landing/brand.tsx`, `site-header.tsx`, `sections.tsx` | The landing page's wordmark, home links and footer say Quadro |
+| `app/src/components/header.tsx`, `app/src/app/(trade)/layout.tsx`, `app/src/app/(marketing)/layout.tsx` | The trading app's header and both page titles |
+| `README.md`, `app/README.md`, `app/brand.md` | The project's name in the docs |
+| `app/public/landing/quadro-trade.png` (replaces `trade-screen.png`), `docs/img/ui-devnet.png` | Screenshots of the trading screen with the new name |
+
+Kept as they were, because changing them would break links or saved browser state without anyone seeing the difference: the Vercel project and its address (sol2-perp), the app's package name, and the dev wallet's storage key.

@@ -1,4 +1,4 @@
-# SOL² Perp UI
+# Quadro UI
 
 Minimal Next.js 16 (App Router) front end for the SOL² power perp: market stats, deposit and
 withdraw, long/short against Drift's AMM, an account panel (balances, positions, open orders, and
@@ -8,7 +8,7 @@ trade, funding and order history), a 24 h index-vs-mark chart, and a payoff expl
 Routes: `/` is the landing page (`src/app/(marketing)`, dark with its own warmer palette), `/trade` is the trading
 app (`src/app/(trade)`, the shadcn dark theme). Each route group has its own root layout, so the two themes never mix.
 
-![SOL² Perp UI on localnet](../docs/img/ui-localnet.png)
+![Quadro UI on localnet](../docs/img/ui-localnet.png)
 
 ## Run it
 
