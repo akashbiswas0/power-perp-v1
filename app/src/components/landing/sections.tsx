@@ -14,12 +14,12 @@ const FEATURES = [
 export function DevnetSection() {
   return (
     <section aria-labelledby="devnet-title" className="border-y border-chalk/10">
-      <div className="relative mx-auto max-w-7xl overflow-hidden border-chalk/10 md:border-x">
+      <div className="relative mx-auto flex max-w-7xl flex-col justify-between overflow-hidden border-chalk/10 md:border-x lg:min-h-[calc(100svh-4rem)]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 [background-image:radial-gradient(rgba(244,241,234,0.09)_1px,transparent_1px)] [background-size:18px_18px] [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)]"
         />
-        <div className="relative px-4 pt-24 text-center md:px-8 md:pt-32">
+        <div className="relative px-4 pt-24 text-center md:px-8 md:pt-32 lg:pt-20">
           <p className="inline-flex items-center gap-2 text-sm text-chalk/60">
             <Terminal aria-hidden="true" className="size-3.5" />
             On Solana devnet
@@ -32,8 +32,8 @@ export function DevnetSection() {
           </p>
         </div>
 
-        <div className="relative mt-16 grid items-end gap-12 md:mt-20 lg:grid-cols-12">
-          <div className="px-4 pb-12 md:px-8 lg:col-span-4 lg:pb-24">
+        <div className="relative mt-16 grid items-end gap-12 md:mt-20 lg:mt-12 lg:grid-cols-12">
+          <div className="px-4 pb-12 md:px-8 lg:col-span-4 lg:pb-16">
             <ul className="space-y-6">
               {FEATURES.map((f, i) => (
                 <li key={f.title} className="relative pl-5">
@@ -91,8 +91,14 @@ const FOOTER_LINKS = [
 
 export function SiteFooter() {
   return (
-    <footer className="mx-auto max-w-7xl px-4 pt-20 pb-10 md:px-8">
-      <div className="flex flex-wrap items-start justify-between gap-12">
+    <footer className="mx-auto flex max-w-7xl flex-col justify-between px-4 pt-20 pb-10 md:px-8 lg:min-h-[calc(100svh-4rem)]">
+      <div className="py-12 lg:flex lg:flex-1 lg:flex-col lg:justify-center">
+        <p className={cn(display, "text-5xl md:text-7xl")}>Trade SOL, squared.</p>
+        <PrimaryLink href="/trade" className="mt-8 self-start">
+          Launch app <ArrowRight aria-hidden="true" className="size-4" />
+        </PrimaryLink>
+      </div>
+      <div className="flex flex-wrap items-start justify-between gap-12 border-t border-chalk/10 pt-12">
         <div className="max-w-xs">
           <Link href="/" aria-label="SOL² Perp home" className={cn("inline-flex h-10 items-center text-chalk", focusRing)}>
             <Wordmark />
