@@ -457,3 +457,13 @@ The connect button offers one wallet, Phantom. Solflare is gone, and so are the 
 
 Verified: with two other wallets present in the browser (registered the way installed extensions register), the connect popup lists only Phantom, and Phantom plus the dev wallet with `DEV_WALLET=1`; the live site's old setup listed all three under the same test. The devnet smoke test passed: two dev wallets connected, deposited, opened a $1,000 long and a $1,000 short, and closed them.
 
+## Market stats bar: less crowded
+
+The stats above the chart went from seven to six, each with one short line of detail, and nothing was dropped.
+
+| File | Change |
+|---|---|
+| `app/src/components/market-panel.tsx` | The SOL price joins the SOL² index as "= ($60.205)²", next to the oracle's freshness. Shorter labels (Funding, 1 h; Carry; Open interest), one-line details, dividers between stats on wide screens and three columns below 1280 px. Each label explains its number on hover and keyboard focus, as the account panel's headers do |
+
+Verified: the type check, lint and production build pass; the bar checked at 1920, 1440, 1280, 1024 and 390 px wide, with its tooltips.
+
