@@ -21,7 +21,7 @@ const ICON =
 /**
  * Test-only wallet for localnet (and devnet with DEV_WALLET=1): a keypair kept in this
  * browser's localStorage, so it survives reloads. Never use it for real funds.
- * Phantom/Solflare stay available through their adapters and the Wallet Standard.
+ * Phantom stays available through its adapter (the only other wallet the app offers).
  */
 export class DevWalletAdapter extends BaseSignerWalletAdapter {
   name = DevWalletName;
