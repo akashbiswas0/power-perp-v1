@@ -1,12 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { AlertCircleIcon } from "lucide-react";
 import { AccountPanel } from "@/components/account-panel";
 import { AccountTables } from "@/components/account-tables";
 import { Header } from "@/components/header";
 import { MarketPanel } from "@/components/market-panel";
 import { PanelBoundary } from "@/components/panel-boundary";
-import { PayoffExplainer } from "@/components/payoff-explainer";
 import { PriceChart } from "@/components/price-chart";
 import { Providers } from "@/components/providers";
 import { TradeBox } from "@/components/trade-box";
@@ -47,7 +47,7 @@ export function Dashboard({ config }: { config: AppConfig }) {
           <PanelBoundary name="market">
             <MarketPanel />
           </PanelBoundary>
-          {/* DOM order = small-screen order (trade, account, chart, positions, payoff), so tab
+          {/* DOM order = small-screen order (trade, account, chart, positions), so tab
               order matches what's on screen; on large screens the trade column moves right. */}
           <TradeFormProvider>
             <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
@@ -66,15 +66,15 @@ export function Dashboard({ config }: { config: AppConfig }) {
                 <PanelBoundary name="positions">
                   <AccountTables />
                 </PanelBoundary>
-                <PanelBoundary name="payoff">
-                  <PayoffExplainer />
-                </PanelBoundary>
               </div>
             </div>
           </TradeFormProvider>
         </main>
-        <footer className="mx-auto w-full max-w-7xl px-4 pb-6 text-xs text-muted-foreground md:px-6">
-          Test market on a Drift v2 fork ({config.cluster}). Mock USDC, no real funds. Oracle: Pyth SOL/USD, squared on-chain.
+        <footer className="mx-auto flex w-full max-w-7xl flex-wrap gap-x-4 gap-y-1 px-4 pb-6 text-xs text-muted-foreground md:px-6">
+          <span>Test market on {config.cluster}. Mock USDC, no real funds.</span>
+          <Link href="/docs" className="rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            How it works
+          </Link>
         </footer>
       </div>
     </Providers>

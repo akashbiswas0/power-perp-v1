@@ -721,7 +721,7 @@ export function AccountTables() {
         caption="Open orders"
         rows={loading ? null : orders}
         rowKey={(o) => String(o.orderId)}
-        empty={wallet ? "No open orders yet" : connect("open orders")}
+        empty={wallet ? "No open orders. Market orders fill right away; one waits here only for the few seconds before its fill." : connect("open orders")}
         columns={openOrderColumns(
           coin,
           view?.index ?? 0,

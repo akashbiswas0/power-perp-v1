@@ -253,13 +253,6 @@ export function TradeBox() {
               `Enter an amount to ${side === "long" ? "go long" : "go short"}`
             )}
           </Button>
-          <p className="text-xs text-muted-foreground">
-            Margin is shared across your account: a losing position can draw on all your collateral, not just
-            this amount. Market order against the AMM.
-            {config.pricePosting
-              ? " Each order carries a fresh Pyth price; if a newer one lands first, the server fills it a few seconds later."
-              : ""}
-          </p>
         </form>
       </CardContent>
     </Card>

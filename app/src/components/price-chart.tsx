@@ -260,7 +260,6 @@ export function PriceChart() {
   const shown = hover ?? forming;
   const change = shown ? (shown.c / shown.o - 1) * 100 : null;
   const tone = shown ? (shown.c >= shown.o ? "text-emerald-400" : "text-red-400") : "";
-  const rows = (candles ?? []).slice(-20).reverse();
 
   return (
     <Card>
@@ -356,37 +355,6 @@ export function PriceChart() {
             <AlertCircleIcon className="size-3.5" aria-hidden="true" />
             Couldn&apos;t refresh the candles ({error}). The live price keeps updating.
           </p>
-        )}
-        <p className="mt-3 text-xs text-muted-foreground">
-          Candles: Coinbase SOL-USD, squared (Pyth publishes no candle history). The latest candle moves every 2 s
-          with Pyth&apos;s SOL/USD, the oracle&apos;s feed. Blue: the AMM&apos;s mark on-chain.
-        </p>
-        {rows.length > 0 && (
-          <details className="mt-3 text-xs">
-            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Table view</summary>
-            <table className="mt-2 w-full text-left tabular-nums">
-              <thead className="text-muted-foreground">
-                <tr>
-                  <th scope="col" className="py-1 font-normal">Time</th>
-                  <th scope="col" className="py-1 text-right font-normal">Open</th>
-                  <th scope="col" className="py-1 text-right font-normal">High</th>
-                  <th scope="col" className="py-1 text-right font-normal">Low</th>
-                  <th scope="col" className="py-1 text-right font-normal">Close</th>
-                </tr>
-              </thead>
-              <tbody className="font-mono">
-                {rows.map((c) => (
-                  <tr key={c.t} className="border-t border-border">
-                    <td className="py-1">{crosshairLabel(c.t)}</td>
-                    <td className="py-1 text-right">{usd(c.o)}</td>
-                    <td className="py-1 text-right">{usd(c.h)}</td>
-                    <td className="py-1 text-right">{usd(c.l)}</td>
-                    <td className="py-1 text-right">{usd(c.c)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
         )}
       </CardContent>
     </Card>
