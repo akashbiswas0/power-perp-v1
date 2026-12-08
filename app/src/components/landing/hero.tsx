@@ -19,10 +19,8 @@ export function Hero() {
             Trade SOL, squared.
           </h1>
           <p className="mt-7 max-w-md text-lg/relaxed text-chalk/70">
-            A perpetual future on SOL², the square of SOL&apos;s price. When SOL rises 10%, SOL² rises 21%. When it falls
-            10%, SOL² falls 19%.
+            A perpetual future on the square of SOL&apos;s price. <span className="whitespace-nowrap text-chalk">SOL +10%, SOL² +21%.</span>
           </p>
-          <p className="mt-4 max-w-md text-lg/relaxed text-chalk">Gains compound. Losses taper.</p>
           <div className="mt-9 flex flex-wrap items-center gap-3">
             <PrimaryLink href="/trade">
               Launch app <ArrowRight aria-hidden="true" className="size-4" />
@@ -31,7 +29,7 @@ export function Hero() {
           </div>
           <p className="mt-6 flex items-center gap-2 text-sm text-chalk/60">
             <span aria-hidden="true" className="live-square size-2 bg-mint" />
-            Live on devnet with test USDC. Nothing here is real money.
+            Live on devnet · test USDC only
           </p>
         </div>
         <div className="lg:col-span-7">
@@ -96,7 +94,7 @@ function CurvePanel() {
       </div>
       <PayoffCurve />
       <figcaption className="border-t border-chalk/10 px-5 py-3 text-xs text-chalk/60">
-        What a SOL move does to SOL² and to a 2× SOL position, before funding and fees.
+        SOL² against a 2× SOL position, before funding and fees.
       </figcaption>
     </figure>
   );

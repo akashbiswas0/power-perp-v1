@@ -28,8 +28,7 @@ export function DevnetSection() {
             Live, free, and safe to try.
           </h2>
           <p className="mx-auto mt-6 max-w-xl text-lg/relaxed text-chalk/70">
-            Get test USDC from the faucet, deposit, and go long or short with up to 5× leverage. Nothing here is real
-            money.
+            Grab test USDC from the faucet and trade with up to 5× leverage.
           </p>
         </div>
 

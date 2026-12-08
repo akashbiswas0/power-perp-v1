@@ -26,7 +26,7 @@ export function Story() {
     <section aria-labelledby="story-title" className="mx-auto max-w-7xl px-4 md:px-8">
       <div className="border-t border-chalk/10 pt-24 md:pt-32">
         <h2 id="story-title" className={cn(display, "max-w-5xl text-4xl md:text-6xl")}>
-          <span className="text-chalk/45">A 2× position doubles SOL both ways: the drop costs exactly what the rally pays.</span>{" "}
+          <span className="text-chalk/45">Leverage doubles SOL both ways.</span>{" "}
           <span className="mt-4 block">SOL² bends the line.</span>
         </h2>
       </div>
@@ -124,7 +124,7 @@ function Legend({ items, className }: { items: [string, string][]; className?: s
   );
 }
 
-const MOVES = [0.5, 0.4, 0.3, 0.2, 0.1, -0.1, -0.2, -0.3, -0.4];
+const MOVES = [0.5, 0.3, 0.1, -0.1, -0.3];
 const LO = -0.8;
 const HI = 1.25;
 const at = (v: number) => ((v - LO) / (HI - LO)) * 100; // % across the bar track
@@ -132,9 +132,7 @@ const at = (v: number) => ((v - LO) / (HI - LO)) * 100; // % across the bar trac
 function Payoff() {
   return (
     <Chapter id="payoff" n="01" title="Gains compound. Losses taper.">
-      <Lead rest="The r² term is never negative, so a long gains a little more than twice SOL's move on the way up and loses a little less on the way down. The bigger the move, the bigger the edge.">
-        SOL² follows (1 + r)² − 1 = 2r + r².
-      </Lead>
+      <Lead rest="A little more than 2× on the way up, a little less on the way down.">SOL² returns 2r + r².</Lead>
       <figure className="!mt-12 text-base">
         <Legend
           items={[
@@ -192,7 +190,7 @@ function Payoff() {
             })}
           </tbody>
         </table>
-        <figcaption className="mt-4 text-xs text-chalk/60">SOL² minus 2× SOL is always r², the edge. Before funding and fees.</figcaption>
+        <figcaption className="mt-4 text-xs text-chalk/60">Edge = r². Before funding and fees.</figcaption>
       </figure>
     </Chapter>
   );
@@ -209,14 +207,11 @@ const BAND = 0.25; // the band track spans SOL −25%…+25%
 function Carry() {
   return (
     <Chapter id="carry" n="02" title="Convexity costs a carry.">
-      <Lead rest="Every hour, longs pay shorts SOL's variance, measured on-chain from the same Pyth feed: about σ² a year. At 70% volatility that is about 49% a year, or 0.13% a day.">
-        Longs pay for the curve through funding.
-      </Lead>
+      <Lead rest="Hourly funding charges SOL's measured variance: about 0.13% a day at 70% volatility.">Longs pay for the curve.</Lead>
       <ul className="!mt-8 space-y-4 text-base text-chalk">
         {[
-          ["bg-iris-300", "SOL² beats 2× SOL when SOL moves more than σ√t over the time you hold it."],
-          ["bg-mint", "Quiet markets favor shorts: they collect the carry while SOL stays put."],
-          ["bg-ember", "On top, a premium pulls the mark to the index: above it, longs pay shorts; below it, shorts pay longs."],
+          ["bg-iris-300", "Big moves: SOL² comes out ahead."],
+          ["bg-mint", "Quiet markets: shorts collect the carry."],
         ].map(([color, text]) => (
           <li key={text} className="flex gap-4">
             <span aria-hidden="true" className={cn("mt-1.5 h-4 w-0.5 shrink-0", color)} />
@@ -279,8 +274,7 @@ function Carry() {
           </tbody>
         </table>
         <figcaption className="mt-4 text-xs text-chalk/60">
-          Break-even: the SOL move, either way, past which SOL² beats 2× SOL after the carry. At 70% annual volatility;
-          the live rate follows SOL&apos;s measured variance.
+          Break-even: the move SOL² needs to beat 2× SOL after the carry. At 70% annual volatility.
         </figcaption>
       </figure>
     </Chapter>
@@ -291,16 +285,13 @@ const RULES = [
   ["read", "Pyth SOL/USD, with its confidence"],
   ["square", "index = price², confidence carried through"],
   ["fill", "against the AMM, in the order's own transaction"],
-  ["fund", "every hour: variance carry + mark–index premium"],
-  ["settle", "in USDC, up to 5× leverage"],
+  ["fund", "every hour: variance carry + premium"],
 ];
 
 function Engine() {
   return (
     <Chapter id="engine" n="03" title="One price, squared on-chain.">
-      <Lead rest="The program reads Pyth's SOL/USD price and squares it. Every order brings its own fresh price update in the same transaction, so it fills against the AMM at once, with one signature.">
-        No second oracle, no off-chain index.
-      </Lead>
+      <Lead rest="Pyth's SOL/USD, squared on-chain. Every order carries its own price and fills in one signature.">No second oracle.</Lead>
       <figure className="!mt-12 border border-chalk/10 bg-night-2">
         <div className="flex items-center justify-between border-b border-chalk/10 px-4 py-2.5 text-xs text-chalk/60">
           <span>Every order, in one transaction</span>
@@ -321,12 +312,11 @@ function Engine() {
 
 const PROGRAM_ID = "7GGVoVmVhKgb81Aosm3oauPyWbV6Zd6BgS1Qth715kAX";
 const SPECS: { term: string; detail: ReactNode }[] = [
-  { term: "Index", detail: "(SOL / USD)², from Pyth's SOL/USD feed" },
-  { term: "Contract", detail: "One unit of the SOL² index, settled in USDC" },
-  { term: "Leverage", detail: "Up to 5×: 20% initial margin, 10% maintenance, more for large positions" },
-  { term: "Funding", detail: "Hourly: SOL's measured variance (σ²/365 a day) plus the mark–index premium" },
+  { term: "Index", detail: "(SOL / USD)², from Pyth" },
+  { term: "Leverage", detail: "Up to 5×" },
+  { term: "Funding", detail: "Hourly: variance carry + premium" },
   { term: "Fees", detail: "0.10% taker" },
-  { term: "Network", detail: "Solana devnet, with mock USDC from the in-app faucet" },
+  { term: "Network", detail: "Solana devnet · test USDC" },
   {
     term: "Program",
     detail: (
