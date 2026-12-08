@@ -415,3 +415,20 @@ The trade page's "Why SOL²" section showed SOL² against SOL before funding, wh
 The landing page keeps its original chart (`payoff-chart.tsx`).
 
 Verified: the type check, lint and production build pass. In the browser, the three periods, long and short, dollars, the liquidation point, the hover readout and the table agree with the formulas (e.g. SOL +19.5% on a $1,000 long held a week: SOL² +$415.11, 2x SOL +$390.00). The devnet smoke test passed with the trade box on the shared state.
+
+## Landing page: a dark, data-first redesign
+
+The landing page moved from a light editorial layout to a dark one built around the payoff, modeled on the structure of data-led product pages: a headline beside a live chart, a two-tone statement, then a four-chapter scroll story with a sticky index.
+
+| File | Change | Why |
+|---|---|---|
+| `app/src/components/landing/hero.tsx` (new) | The headline beside a panel with the live SOL² index and a glowing payoff curve: SOL² against a 2x SOL position for SOL moves of −40% to +50%, labelled points, a crosshair readout by pointer or arrow keys, and a table for screen readers | The curve is the product, so it leads |
+| `app/src/components/landing/story.tsx` (new) | "SOL² bends the line", then four chapters. The payoff: move-by-move bars of SOL² and 2x SOL with the r² edge. The carry: the funding longs pay, and the break-even move (σ·√t) for a day, a week and a month. The engine: what happens to every order. The market: the spec list | Each chapter answers one question a trader has before trading |
+| `app/src/components/landing/use-scroll-spy.ts` (new) | Which chapter is being read, for the sticky index; adapted from the Scroll Spy component on 21st.dev | The index follows the reader and its links jump to a chapter |
+| `app/src/components/landing/sections.tsx`, `site-header.tsx`, `brand.tsx` | The devnet section (a framed screenshot of the trading screen beside three features), the footer, a sticky header, and the shared buttons, eyebrow and display style | The rest of the page in the new style |
+| `app/public/landing/trade-screen.png` (replaces `app-devnet.png`) | A fresh screenshot of the trading screen with an open long, taken on devnet | The old one showed the previous trade page |
+| `app/src/app/globals.css`, `app/src/app/(marketing)/layout.tsx` | The landing page's palette: night, chalk, iris and mint, with contrast ratios measured on the background. Smooth in-page scrolling below the sticky header, and a one-time draw-in of the curve, both only when reduced motion is off | The light palette and its gradient panels were retired |
+| Removed: `live-panel.tsx`, `market-card.tsx`, `app/src/components/payoff-chart.tsx` | Only the old landing page used them | |
+
+Verified: the type check, lint and production build pass. In the browser at 1440 and 390 px wide: the live index loads, the curve's readout matches the formulas by pointer and by keyboard (SOL +15%: SOL² +32.2%, 2x SOL +30.0%, edge 2.3%), the index's links jump to their chapters and it follows the scroll, and the page logs no errors.
+

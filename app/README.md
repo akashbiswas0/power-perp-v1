@@ -5,8 +5,8 @@ withdraw, long/short against Drift's AMM, an account panel (balances, positions,
 trade, funding and order history), a 24 h index-vs-mark chart, and a payoff explainer. Phase 5 of
 `docs/implementation-plan.md`.
 
-Routes: `/` is the landing page (light, `src/app/(marketing)`), `/trade` is the trading app (dark,
-`src/app/(trade)`). Each route group has its own root layout, so the two themes never mix.
+Routes: `/` is the landing page (`src/app/(marketing)`, dark with its own warmer palette), `/trade` is the trading
+app (`src/app/(trade)`, the shadcn dark theme). Each route group has its own root layout, so the two themes never mix.
 
 ![SOL² Perp UI on localnet](../docs/img/ui-localnet.png)
 
