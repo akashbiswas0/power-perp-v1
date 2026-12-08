@@ -3,12 +3,14 @@ import { ArrowUpRight } from "lucide-react";
 import { focusRing, PrimaryLink, REPO_URL, Wordmark } from "@/components/landing/brand";
 import { cn } from "@/lib/utils";
 
+// Absolute paths, so the links also work from /docs.
 const NAV = [
-  { label: "Payoff", href: "#payoff" },
-  { label: "Carry", href: "#carry" },
-  { label: "How it works", href: "#engine" },
-  { label: "Market", href: "#market" },
-  { label: "Docs", href: REPO_URL, external: true },
+  { label: "Payoff", href: "/#payoff" },
+  { label: "Carry", href: "/#carry" },
+  { label: "How it works", href: "/#engine" },
+  { label: "Market", href: "/#market" },
+  { label: "Docs", href: "/docs" },
+  { label: "Source", href: REPO_URL, external: true },
 ];
 
 export function SiteHeader() {

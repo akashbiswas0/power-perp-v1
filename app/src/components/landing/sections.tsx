@@ -73,10 +73,10 @@ const FOOTER_LINKS = [
     heading: "Product",
     links: [
       { label: "Launch app", href: "/trade" },
-      { label: "Payoff", href: "#payoff" },
-      { label: "Carry", href: "#carry" },
-      { label: "How it works", href: "#engine" },
-      { label: "Market", href: "#market" },
+      { label: "Docs", href: "/docs" },
+      { label: "Payoff", href: "/#payoff" },
+      { label: "Carry", href: "/#carry" },
+      { label: "Market", href: "/#market" },
     ],
   },
   {
@@ -89,15 +89,23 @@ const FOOTER_LINKS = [
   },
 ];
 
-export function SiteFooter() {
+/** The footer. On the landing page it opens with a closing call to action and fills the last screen. */
+export function SiteFooter({ cta = true }: { cta?: boolean }) {
   return (
-    <footer className="mx-auto flex max-w-7xl flex-col justify-between px-4 pt-20 pb-10 md:px-8 lg:min-h-[calc(100svh-4rem)]">
-      <div className="py-12 lg:flex lg:flex-1 lg:flex-col lg:justify-center">
-        <p className={cn(display, "text-5xl md:text-7xl")}>Trade SOL, squared.</p>
-        <PrimaryLink href="/trade" className="mt-8 self-start">
-          Launch app <ArrowRight aria-hidden="true" className="size-4" />
-        </PrimaryLink>
-      </div>
+    <footer
+      className={cn(
+        "mx-auto flex max-w-7xl flex-col justify-between px-4 pb-10 md:px-8",
+        cta ? "pt-20 lg:min-h-[calc(100svh-4rem)]" : "pt-16",
+      )}
+    >
+      {cta && (
+        <div className="py-12 lg:flex lg:flex-1 lg:flex-col lg:justify-center">
+          <p className={cn(display, "text-5xl md:text-7xl")}>Trade SOL, squared.</p>
+          <PrimaryLink href="/trade" className="mt-8 self-start">
+            Launch app <ArrowRight aria-hidden="true" className="size-4" />
+          </PrimaryLink>
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-12 border-t border-chalk/10 pt-12">
         <div className="max-w-xs">
           <Link href="/" aria-label="Quadro home" className={cn("inline-flex h-10 items-center text-chalk", focusRing)}>
