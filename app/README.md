@@ -2,10 +2,10 @@
 
 Minimal Next.js 16 (App Router) front end for the SOL² power perp: market stats, deposit and
 withdraw, long/short against Drift's AMM, an account panel (balances, positions, open orders, and
-trade, funding and order history), a 24 h index-vs-mark chart, and a payoff explainer. Phase 5 of
+trade, funding and order history) and a candle chart of the index with the mark. Phase 5 of
 `docs/implementation-plan.md`.
 
-Routes: `/` is the landing page (`src/app/(marketing)`, dark with its own warmer palette), `/trade` is the trading
+Routes: `/` is the landing page and `/docs` the documentation (`src/app/(marketing)`, dark with its own warmer palette), `/trade` is the trading
 app (`src/app/(trade)`, the shadcn dark theme). Each route group has its own root layout, so the two themes never mix.
 
 ![Quadro UI on localnet](../docs/img/ui-localnet.png)
@@ -28,7 +28,7 @@ yarn build && yarn start -p 3417                  # or: yarn dev -p 3417; app at
 
 ## Hosting on Vercel
 
-The app runs on Vercel as the project `sol2-perp`, live at https://quadro-perp.vercel.app: the landing page at `/` and the trading app at `/trade`, on devnet.
+The app runs on Vercel as the project `sol2-perp`, live at https://quadro-perp.vercel.app: the landing page at `/`, the docs at `/docs` and the trading app at `/trade`, on devnet.
 
 - **Project settings:** root directory `app`, Node.js 24.x, and files outside the root directory included, since the app links `../sdk`.
 - **Build:** `app/vercel.json` builds the SDK before installing the app. On Vercel, `next.config.ts` traces files from the repo root, so the linked SDK ships with the server functions.

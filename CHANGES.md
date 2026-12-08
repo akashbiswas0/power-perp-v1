@@ -467,3 +467,17 @@ The stats above the chart went from seven to six, each with one short line of de
 
 Verified: the type check, lint and production build pass; the bar checked at 1920, 1440, 1280, 1024 and 390 px wide, with its tooltips.
 
+## A docs page, and a quieter trading screen
+
+The trading screen lost its explanations: the chart's caption and table view, the note under the trade button, and the "Why SOL²" section. They moved, with the rest of how the product works, to a docs page at `/docs`.
+
+| File | Change |
+|---|---|
+| `app/src/app/(marketing)/docs/page.tsx` (new), `app/src/components/landing/docs-nav.tsx` (new) | Nine sections (overview, getting started, the index, payoff, funding, orders and fills, margin and liquidation, the trading screen, network and contracts) beside a sticky table of contents that follows the reader |
+| `app/src/components/price-chart.tsx`, `trade-box.tsx` | The chart's caption and table view, and the note under the trade button, are gone |
+| `app/src/components/dashboard.tsx`; removed `payoff-explainer.tsx` | No payoff section on the trading screen; the footer is one line with a link to the docs |
+| `app/src/components/account-tables.tsx` | Open Orders, when empty, says why: market orders fill right away, and one waits there only for the few seconds before its fill |
+| `app/src/components/landing/site-header.tsx`, `sections.tsx` | The header's Docs link opens `/docs` (the source code has its own link); section links work from any page; the docs use a compact footer |
+
+Verified: the type check, lint and production build pass. In the browser: the docs at desktop width with the table of contents following the scroll, and the trading screen with a dev wallet connected (Open Orders' message, no explainer, the new footer). The devnet smoke test passed.
+
