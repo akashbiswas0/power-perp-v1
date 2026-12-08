@@ -86,8 +86,10 @@ export function Story() {
 }
 
 function Chapter({ id, n, title, children }: { id: string; n: string; title: string; children: ReactNode }) {
+  // A followed link lands the chapter at 80 px (the page's scroll padding, under the header) + 32 px =
+  // 112 px from the top: level with the sticky index (top-28).
   return (
-    <article id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28">
+    <article id={id} aria-labelledby={`${id}-title`} className="scroll-mt-8">
       <Eyebrow>
         {n} · {CHAPTERS.find((c) => c.id === id)?.title}
       </Eyebrow>
