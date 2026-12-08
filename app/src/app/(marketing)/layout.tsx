@@ -7,7 +7,7 @@ const sans = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "SOL² Perp · Trade SOL, squared",
+  title: "Quadro · Trade SOL, squared",
   description:
     "A perpetual future on SOL², the square of the SOL/USD price: SOL +10% is SOL² +21%. Live on Solana devnet.",
 };

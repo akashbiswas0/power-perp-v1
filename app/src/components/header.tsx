@@ -14,7 +14,7 @@ export function Header() {
         <div className="flex items-center gap-3">
           <h1 className="text-base font-semibold tracking-tight">
             <Link href="/" className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              SOL² Perp
+              Quadro
             </Link>
           </h1>
           <span

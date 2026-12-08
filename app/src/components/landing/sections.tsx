@@ -53,11 +53,11 @@ export function DevnetSection() {
           <div className="pl-4 md:pl-8 lg:col-span-8 lg:pl-0">
             <div className="border-t border-l border-chalk/15 bg-night-2 p-2 pr-0 pb-0">
               <Image
-                src="/landing/trade-screen.png"
+                src="/landing/quadro-trade.png"
                 width={2528}
                 height={2000}
                 sizes="(min-width: 1024px) 840px, 100vw"
-                alt="The SOL² Perp trading screen on devnet: market stats, the SOL² index candles with the AMM mark, the trade box, and an open long in the positions panel."
+                alt="The Quadro trading screen on devnet: market stats, the SOL² index candles with the AMM mark, the trade box, and an open long in the positions panel."
                 className="h-auto w-full"
               />
             </div>
@@ -100,7 +100,7 @@ export function SiteFooter() {
       </div>
       <div className="flex flex-wrap items-start justify-between gap-12 border-t border-chalk/10 pt-12">
         <div className="max-w-xs">
-          <Link href="/" aria-label="SOL² Perp home" className={cn("inline-flex h-10 items-center text-chalk", focusRing)}>
+          <Link href="/" aria-label="Quadro home" className={cn("inline-flex h-10 items-center text-chalk", focusRing)}>
             <Wordmark />
           </Link>
           <p className="mt-3 text-sm text-chalk/60">A perpetual future on the square of SOL&apos;s price.</p>
@@ -132,7 +132,7 @@ export function SiteFooter() {
       </div>
       <div className="mt-16 flex flex-wrap justify-between gap-4 border-t border-chalk/10 pt-6 text-xs text-chalk/60">
         <p>Devnet test market. Mock USDC, no real funds.</p>
-        <p>© 2026 SOL² Perp</p>
+        <p>© 2026 Quadro</p>
       </div>
     </footer>
   );
